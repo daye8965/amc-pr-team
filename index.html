@@ -2461,10 +2461,10 @@ function ctGroupDetail(rows,who){
       `<span style="font-size:11px;color:var(--text3)">명단 ${mine.length}명 · 쓴 기자 ${wrote}명 · 합계 ${art}건(공동 바이라인 중복)</span>`+
       `<button class="fbtn" style="margin-left:auto" onclick="setCtG('')">닫기</button></div>`+
     `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:720px"><colgroup>`+
-    `<col style="width:150px"><col><col style="width:170px"><col style="width:140px"><col style="width:76px"></colgroup>`+
+    `<col style="width:230px"><col style="width:150px"><col style="width:175px"><col style="width:135px"><col></colgroup>`+
     `<thead><tr><th>매체</th><th>부서</th><th>기자</th><th>시트 구분</th><th>기사</th></tr></thead><tbody>`+
     sorted.map(x=>`<tr${x.n?'':' style="opacity:.55"'}>`+
-      `<td class="nowrap">${esc(x.r.media)}</td>`+
+      `<td class="nowrap" title="${esc(x.r.media)}">${esc(x.r.media)}</td>`+
       `<td style="color:var(--text2)">${esc(x.r.dept)}</td>`+
       `<td class="nowrap" style="font-weight:600">${esc(x.r.name)}</td>`+
       `<td class="nowrap" style="color:var(--text2)">${esc(x.r.cat+(x.r.sub?' · '+x.r.sub:''))}</td>`+
