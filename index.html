@@ -1972,6 +1972,7 @@ async function fetchContacts(pw){
     body:JSON.stringify({action:'contacts',pw:pw})});
   const j=await res.json();
   if(!j.ok) throw new Error(j.error||'받아오지 못했습니다');
+  (((j.reporters||{}).rows)||[]).forEach(r=>{ const m=ctSplitMedia(r.media); r.media=m.media; r.pub=m.pub; });
   CONTACTS=j;
 }
 /* 같은 세션에서 이미 통과했으면 새로고침 뒤에도 조용히 다시 받아옵니다. */
@@ -1993,6 +1994,16 @@ function ctKey(name){
   return (CT_ALIAS[n]||n).replace(/\s/g,'').replace(/(일보|신문|방송|뉴스)$/,'');
 }
 
+/* 시트 매체 칸에는 매체명 뒤에 건강면 발행정보가 같이 적혀 있습니다
+   ('조선일보 비정기적 - 헬스조선 / 목 - Health'). 요일·주기 표시가 시작되는 자리에서 잘라
+   매체명과 발행정보를 나눕니다. 안 나누면 같은 매체가 카드 두 장으로 쪼개집니다(조선일보 8 + 5).
+   새 표기가 생기면 이 정규식에만 더하세요. 시트 245개 값 중 19개가 여기 걸립니다. */
+const CT_PUB_CUT=/\s+(?=(?:월|화|수|목|금|토|일|매일|격주)(?![가-힣])|비정기|종합면|[-–]\s*격주)/;
+function ctSplitMedia(v){
+  const s=String(v||'').trim(), i=s.search(CT_PUB_CUT);
+  return i<0?{media:s,pub:''}:{media:s.slice(0,i).trim(),pub:s.slice(i).trim()};
+}
+
 function ctQ(){ return ((document.getElementById('ct-q')||{}).value||'').trim().toLowerCase(); }
 function setCtTab(v){ ctTab=v; delete drawn['contacts']; show('contacts'); }
 function setCtCat(v){ ctCat=(ctCat===v?'':v); ctBody(); }
@@ -2004,7 +2015,7 @@ function ctRows(){
   const q=ctQ();
   let rows=rep.rows||[];
   if(ctCat) rows=rows.filter(r=>(r.cat+'|'+r.sub)===ctCat);
-  if(q) rows=rows.filter(r=>[r.cat,r.sub,r.media,r.dept,r.name,r.phone,r.mail].join(' ').toLowerCase().includes(q));
+  if(q) rows=rows.filter(r=>[r.cat,r.sub,r.media,r.pub,r.dept,r.name,r.phone,r.mail].join(' ').toLowerCase().includes(q));
   return rows;
 }
 
@@ -2025,7 +2036,7 @@ function ctDeskFor(media){
 function drawContacts(){
   const sec=document.getElementById('sec-contacts');
   const q=((document.getElementById('ct-q')||{}).value||'');
-  const tabs=[['list','기자 전체'],['media','매체별'],['desk','오피니언·데스크']];
+  const tabs=[['list','기자 전체'],['media','매체별'],['pub','건강면 발행정보'],['desk','오피니언·데스크']];
   const notes=(CONTACTS&&CONTACTS.notes)||[];
 
   sec.innerHTML=
@@ -2046,6 +2057,7 @@ function drawContacts(){
       (notes.length?`<div style="margin-top:14px;font-size:11px;color:var(--accent);line-height:1.6">⚠ ${notes.map(esc).join('<br>')}</div>`:'')+
       `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
         `시트 「기자리스트」와 「오피니언/편집국장·데스크」를 그대로 읽습니다 · 줄 순서도 시트와 같습니다.<br>`+
+        `매체 칸에 같이 적힌 건강면 발행정보(「조선일보 비정기적 - 헬스조선…」)는 떼어서 「건강면 발행정보」 탭에 모았습니다.<br>`+
         `고치려면 시트에서 고치세요. 연락처는 공개 피드에 실리지 않고 비밀번호가 맞을 때만 따로 받아옵니다.</div>`+
     `</div>`;
 
@@ -2064,7 +2076,7 @@ function ctBody(){
 
   // 구분 칩 — 시트에 나온 차례 그대로. 데스크 탭에서는 쓰이지 않아 감춥니다.
   const chips=document.getElementById('ct-cats');
-  if(ctTab==='desk'){ chips.style.display='none'; }
+  if(ctTab==='desk'||ctTab==='pub'){ chips.style.display='none'; }
   else{
     chips.style.display='';
     const label=c=>c.cat+(c.sub?' · '+c.sub:'');
@@ -2078,6 +2090,7 @@ function ctBody(){
   }
 
   if(ctTab==='desk'){ ctDeskBody(box); return; }
+  if(ctTab==='pub'){ ctPubBody(box); return; }
 
   const rows=ctRows();
   const sub=document.getElementById('ct-sub');
@@ -2112,7 +2125,8 @@ function ctBody(){
   // 매체별 — 기자리스트에 나온 차례대로 매체를 세우고, 데스크 줄을 같은 카드에 붙입니다.
   const order=[], byMedia={};
   rows.forEach(r=>{
-    if(!byMedia[r.media]){ byMedia[r.media]={cat:r.cat,sub:r.sub,rows:[]}; order.push(r.media); }
+    if(!byMedia[r.media]){ byMedia[r.media]={cat:r.cat,sub:r.sub,pub:'',rows:[]}; order.push(r.media); }
+    if(r.pub && !byMedia[r.media].pub) byMedia[r.media].pub=r.pub;
     byMedia[r.media].rows.push(r);
   });
   if(sub) sub.textContent=`매체 ${order.length}곳 · 기자 ${rows.length}명${q?` · "${q}" 검색`:''}`;
@@ -2126,7 +2140,8 @@ function ctBody(){
         `<span style="color:var(--text3);font-size:12px">${open?'▾':'▸'}</span>`+
         `<span style="font-weight:600">${esc(m)}</span>`+
         `<span class="pill" style="background:var(--surface2);color:var(--text2)">${esc(g.cat+(g.sub?' · '+g.sub:''))}</span>`+
-        `<span style="margin-left:auto;font-size:12px;color:var(--text3)">기자 ${g.rows.length}${deskN?` · 데스크 ${deskN}`:''}</span>`+
+        (g.pub?`<span style="font-size:11px;color:var(--text3);word-break:keep-all">${esc(g.pub)}</span>`:'')+
+        `<span style="margin-left:auto;font-size:12px;color:var(--text3);white-space:nowrap">기자 ${g.rows.length}${deskN?` · 데스크 ${deskN}`:''}</span>`+
       `</div>`+
       (open?
         `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:786px"><colgroup>`+
@@ -2142,6 +2157,30 @@ function ctBody(){
       `</div>`;
   }).join('')+
   (order.length?'':'<div class="empty">조건에 맞는 매체가 없습니다</div>')+`</div>`;
+}
+
+/** 건강면 발행정보 탭 — 매체 칸 뒤에 붙어 있던 요일·지면 메모만 매체별 한 줄로 모읍니다. */
+function ctPubBody(box){
+  const all=(CONTACTS&&CONTACTS.reporters&&CONTACTS.reporters.rows)||[];
+  const n={}; all.forEach(r=>{ n[r.media]=(n[r.media]||0)+1; });   // 기자 수는 그 매체 전체
+  const seen={}, list=[];
+  all.forEach(r=>{
+    if(!r.pub || seen[r.media]) return;
+    seen[r.media]=1; list.push({media:r.media,pub:r.pub,cat:r.cat,sub:r.sub,n:n[r.media]});
+  });
+  const q=ctQ();
+  const rows=q?list.filter(x=>[x.media,x.pub,x.cat,x.sub].join(' ').toLowerCase().includes(q)):list;
+  const sub=document.getElementById('ct-sub');
+  if(sub) sub.textContent=`건강면을 따로 내는 매체 ${rows.length}곳${q?` · "${q}" 검색`:''}`;
+  box.innerHTML=
+    `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:720px"><colgroup>`+
+    `<col style="width:150px"><col style="width:150px"><col><col style="width:84px"></colgroup>`+
+    `<thead><tr><th>매체</th><th>구분</th><th>건강면 발행정보</th><th>기자</th></tr></thead><tbody>`+
+    rows.map(x=>`<tr><td class="nowrap" style="font-weight:600">${esc(x.media)}</td>`+
+      `<td style="color:var(--text2)">${esc(x.cat+(x.sub?' · '+x.sub:''))}</td>`+
+      `<td style="word-break:keep-all">${esc(x.pub)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${x.n}명</td></tr>`).join('')+
+    `</tbody></table>`+(rows.length?'':'<div class="empty">해당 매체가 없습니다</div>')+`</div>`;
 }
 
 /** 오피니언·데스크 탭 — 시트가 한 탭에 담아 둔 표 두 개를 그대로 나눠 그립니다. */
