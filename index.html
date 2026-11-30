@@ -2051,7 +2051,7 @@ function ctDeskFor(media){
 function drawContacts(){
   const sec=document.getElementById('sec-contacts');
   const q=((document.getElementById('ct-q')||{}).value||'');
-  const tabs=[['list','기자 전체'],['media','매체별'],['pub','건강면 발행정보'],['desk','오피니언·데스크']];
+  const tabs=[['list','기자 전체'],['media','매체별'],['pub','건강면 발행정보'],['desk','오피니언·데스크'],['dist','분포 분석']];
   const notes=(CONTACTS&&CONTACTS.notes)||[];
 
   sec.innerHTML=
@@ -2063,7 +2063,7 @@ function drawContacts(){
       `<div class="frow" style="margin-top:10px;border-bottom:1px solid var(--border)">`+
         tabs.map(([v,l])=>`<button class="tbtn${ctTab===v?' active':''}" onclick="setCtTab('${v}')">${l}</button>`).join('')+
       `</div>`+
-      `<div class="frow" style="margin-top:12px;align-items:center">`+
+      `<div class="frow" id="ct-tools" style="margin-top:12px;align-items:center">`+
         `<input type="search" id="ct-q" value="${esc(q)}" placeholder="매체·기자·부서 검색" style="flex:1;min-width:220px" oninput="ctBody()">`+
         `<button class="fbtn" onclick="ctCopyMail()">이메일 복사</button>`+
       `</div>`+
@@ -2091,7 +2091,9 @@ function ctBody(){
 
   // 구분 칩 — 시트에 나온 차례 그대로. 데스크 탭에서는 쓰이지 않아 감춥니다.
   const chips=document.getElementById('ct-cats');
-  if(ctTab==='desk'||ctTab==='pub'){ chips.style.display='none'; }
+  const tools=document.getElementById('ct-tools');
+  if(tools) tools.style.display=(ctTab==='dist'?'none':'');
+  if(ctTab==='desk'||ctTab==='pub'||ctTab==='dist'){ chips.style.display='none'; }
   else{
     chips.style.display='';
     const label=c=>c.cat+(c.sub?' · '+c.sub:'');
@@ -2106,6 +2108,7 @@ function ctBody(){
 
   if(ctTab==='desk'){ ctDeskBody(box); return; }
   if(ctTab==='pub'){ ctPubBody(box); return; }
+  if(ctTab==='dist'){ ctDistBody(box); return; }
 
   const rows=ctRows();
   const sub=document.getElementById('ct-sub');
@@ -2259,6 +2262,85 @@ function ctPubBody(box){
       `<td style="word-break:keep-all">${esc(x.pub)}</td>`+
       `<td class="nowrap" style="color:var(--text2)">${x.n}명</td></tr>`).join('')+
     `</tbody></table>`+(rows.length?'':'<div class="empty">해당 매체가 없습니다</div>')+`</div>`;
+}
+
+/* 시트의 구분 22개를 큰 갈래로 묶습니다. 묶음은 사람이 정한 표이지 자동 분류가 아닙니다.
+   `r.cat` 과 정확히 맞춰 봅니다(종합지·경제지는 소분류가 따로 있어 cat 만 보면 됩니다).
+   표에 없는 구분은 「그 외」로 떨어지니, 시트에 새 구분이 생겨도 601명 합계는 안 깨집니다. */
+const CT_GROUPS=[
+  ['통신사',     ['통신1','통신2']],
+  ['일간지',     ['종합지']],
+  ['경제지',     ['경제지']],
+  ['방송',       ['공중파','종편','기타 방송']],
+  ['의료전문지', ['일간지 헬스','주요 의료전문지','의료 전문지']],
+  ['인터넷',     ['인터넷']],
+  ['외신',       ['외신','외신 (금융)']],
+  ['사건팀',     ['강남서']],
+  ['그 외',      ['과학','관계사','사진부','문화부 (책)','등록보류']],
+];
+const CT_GROUP_OF=(()=>{ const m={}; CT_GROUPS.forEach(([g,cs])=>cs.forEach(c=>m[c]=g)); return m; })();
+
+/** 분포 분석 탭 — 갈래별 기자·매체 수. 구분 칩과 검색은 쓰지 않고 601명 전부를 셉니다. */
+function ctDistBody(box){
+  const rows=(CONTACTS&&CONTACTS.reporters&&CONTACTS.reporters.rows)||[];
+  const G={};
+  CT_GROUPS.forEach(([g])=>G[g]={g:g,n:0,media:new Set(),cats:{}});
+  rows.forEach(r=>{
+    const g=CT_GROUP_OF[r.cat]||'그 외', o=G[g];
+    o.n++; o.media.add(r.media);
+    const c=r.cat+(r.sub?' · '+r.sub:'');
+    o.cats[c]=(o.cats[c]||0)+1;
+  });
+  const list=Object.values(G).filter(o=>o.n).sort((a,b)=>b.n-a.n);
+  const total=rows.length||1;
+  const allMedia=new Set(rows.map(r=>r.media)).size;
+  const pub=new Set(rows.filter(r=>r.pub).map(r=>r.media)).size;
+  const mail=rows.filter(r=>/@/.test(r.mail||'')).length;
+
+  const sub=document.getElementById('ct-sub');
+  if(sub) sub.textContent=`기자 ${rows.length}명 · 매체 ${allMedia}곳 · 갈래 ${list.length}개`;
+
+  const card=(l,v,h)=>`<div style="flex:1;min-width:120px;border:1px solid var(--border);border-radius:10px;padding:10px 12px">`+
+    `<div style="font-size:11px;color:var(--text3)">${l}</div>`+
+    `<div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>`+
+    (h?`<div style="font-size:10.5px;color:var(--text3);margin-top:1px">${h}</div>`:'')+`</div>`;
+
+  box.innerHTML=
+    `<div class="frow" style="margin-top:16px;gap:8px">`+
+      card('기자',rows.length+'명','이메일 '+mail+'명')+
+      card('매체',allMedia+'곳','매체당 평균 '+(rows.length/(allMedia||1)).toFixed(1)+'명')+
+      card('갈래',list.length+'개','시트 구분 '+new Set(rows.map(r=>r.cat+'|'+r.sub)).size+'개를 묶음')+
+      card('건강면 운영',pub+'곳','주간 고정 지면')+
+    `</div>`+
+    `<div style="height:${Math.max(220,list.length*30+40)}px;margin-top:18px"><canvas id="c-ct-dist"></canvas></div>`+
+    `<div style="overflow-x:auto;margin-top:14px"><table class="fixed" style="min-width:820px"><colgroup>`+
+    `<col style="width:120px"><col style="width:84px"><col style="width:74px"><col style="width:84px"><col></colgroup>`+
+    `<thead><tr><th>갈래</th><th>기자</th><th>비중</th><th>매체</th><th>시트 구분</th></tr></thead><tbody>`+
+    list.map(o=>`<tr><td style="font-weight:600">${esc(o.g)}</td>`+
+      `<td class="nowrap">${o.n}명</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${(o.n/total*100).toFixed(1)}%</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${o.media.size}곳</td>`+
+      `<td style="color:var(--text2);word-break:keep-all">`+
+        Object.keys(o.cats).map(c=>esc(c)+` <span style="color:var(--text3)">${o.cats[c]}</span>`).join(' · ')+
+      `</td></tr>`).join('')+
+    `</tbody></table></div>`+
+    `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
+      `갈래는 시트의 구분을 사람이 묶은 표(<code>CT_GROUPS</code>)입니다. 자동 분류가 아니라 바꾸려면 그 표를 고치세요.<br>`+
+      `매체 수는 갈래마다 따로 세서 합이 ${allMedia}곳을 넘습니다 — 조선일보처럼 일간지·사건팀에 함께 든 매체가 있습니다.</div>`;
+
+  destroyChart('c-ct-dist');
+  const tx=getComputedStyle(document.body).getPropertyValue('--text3').trim()||'#a79f95';
+  const gr='rgba(42,39,36,0.08)';
+  new Chart(document.getElementById('c-ct-dist'),{type:'bar',
+    data:{labels:list.map(o=>o.g),
+      datasets:[{data:list.map(o=>o.n),
+        backgroundColor:list.map((o,i)=>i===0?'#b5603f':'#e2d9cc'),
+        borderRadius:3,barPercentage:.72}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{
+        label:c=>c.parsed.x+'명 · '+(c.parsed.x/total*100).toFixed(1)+'% · 매체 '+list[c.dataIndex].media.size+'곳'}}},
+      scales:{x:{grid:{color:gr},ticks:{color:tx,precision:0},beginAtZero:true},
+              y:{grid:{display:false},ticks:{color:tx,font:{size:12}}}}}});
 }
 
 /** 오피니언·데스크 탭 — 시트가 한 탭에 담아 둔 표 두 개를 그대로 나눠 그립니다. */
