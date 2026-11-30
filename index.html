@@ -2159,21 +2159,81 @@ function ctBody(){
   (order.length?'':'<div class="empty">조건에 맞는 매체가 없습니다</div>')+`</div>`;
 }
 
-/** 건강면 발행정보 탭 — 매체 칸 뒤에 붙어 있던 요일·지면 메모만 매체별 한 줄로 모읍니다. */
+/* 발행정보에서 요일을 뽑습니다. 요일로 인정하는 건 '목 -' 처럼 줄표가 따라오거나 맨 끝에 오는 글자뿐입니다.
+   - 한국경제 '수 - 바이오·의료 월 1회 HEALTH 섹션 토 - 건강' → 수·토 (「월 1회」의 월은 요일이 아닙니다)
+   - 머니투데이 '매일 - 바이오' → 매일 (「매일」의 일을 일요일로 읽으면 안 됩니다)
+   - 아시아경제 '종합면·문화면에서 소화' → 요일 없음 (「소화」의 화도 마찬가지)
+   그래서 앞 글자가 한글이면 요일로 보지 않습니다. */
+const CT_DAYS='월화수목금토일'.split('');
+const CT_DAY=/(?<![가-힣])(월|화|수|목|금|토|일)\s*[-–]&?/g;
+const CT_DAY_TAIL=/(?<![가-힣])(월|화|수|목|금|토|일)\s*$/;
+function ctPubDays(pub){
+  const v=String(pub||'').trim(), out={days:[],daily:/매일/.test(v),note:''};
+  let m, hits=[]; CT_DAY.lastIndex=0;
+  while((m=CT_DAY.exec(v))) hits.push({d:m[1],a:m.index,b:m.index+m[0].length});
+  if(!hits.length){
+    const t=v.match(CT_DAY_TAIL);
+    if(t) out.days.push({d:t[1],sec:''});
+    out.note=v.replace(CT_DAY_TAIL,'').replace(/^매일/,'').replace(/^[-–/\s]+|[-–/\s]+$/g,'');
+    return out;
+  }
+  out.note=v.slice(0,hits[0].a).replace(/[-–/\s]+$/,'').trim();
+  hits.forEach((h,i)=>{
+    const end=i+1<hits.length?hits[i+1].a:v.length;
+    out.days.push({d:h.d, sec:v.slice(h.b,end).replace(/[/\s-]+$/,'').trim()});
+  });
+  return out;
+}
+
+/** 건강면 발행정보 탭 — 주간 캘린더 + 매체별 표. 매체 칸 뒤에 붙어 있던 요일·지면 메모를 씁니다. */
 function ctPubBody(box){
   const all=(CONTACTS&&CONTACTS.reporters&&CONTACTS.reporters.rows)||[];
   const n={}; all.forEach(r=>{ n[r.media]=(n[r.media]||0)+1; });   // 기자 수는 그 매체 전체
   const seen={}, list=[];
   all.forEach(r=>{
     if(!r.pub || seen[r.media]) return;
-    seen[r.media]=1; list.push({media:r.media,pub:r.pub,cat:r.cat,sub:r.sub,n:n[r.media]});
+    seen[r.media]=1;
+    list.push(Object.assign({media:r.media,pub:r.pub,cat:r.cat,sub:r.sub,n:n[r.media]},{p:ctPubDays(r.pub)}));
   });
   const q=ctQ();
   const rows=q?list.filter(x=>[x.media,x.pub,x.cat,x.sub].join(' ').toLowerCase().includes(q)):list;
   const sub=document.getElementById('ct-sub');
   if(sub) sub.textContent=`건강면을 따로 내는 매체 ${rows.length}곳${q?` · "${q}" 검색`:''}`;
-  box.innerHTML=
-    `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:720px"><colgroup>`+
+
+  // 주간 캘린더 — 요일마다 그날 건강면을 내는 매체를 세웁니다. 시트 순서 그대로.
+  const byDay={}; CT_DAYS.forEach(d=>byDay[d]=[]);
+  const daily=[], none=[];
+  rows.forEach(x=>{
+    x.p.days.forEach(d=>byDay[d.d].push({media:x.media,sec:d.sec,note:x.p.note}));
+    if(!x.p.days.length) (x.p.daily?daily:none).push(x);
+  });
+  const cal=
+    `<div style="overflow-x:auto;margin-top:16px"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));`+
+    `gap:6px;min-width:700px">`+
+    CT_DAYS.map(d=>{
+      const g=byDay[d], end=(d==='토'||d==='일');
+      return `<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:${end?'var(--surface2)':'transparent'}">`+
+        `<div style="padding:7px 8px;border-bottom:1px solid var(--border);display:flex;align-items:baseline;gap:5px">`+
+          `<span style="font-weight:700;font-size:12.5px;color:${g.length?'var(--accent)':'var(--text3)'}">${d}</span>`+
+          `<span style="font-size:11px;color:var(--text3)">${g.length}</span></div>`+
+        `<div style="padding:7px 8px;display:flex;flex-direction:column;gap:7px;min-height:64px">`+
+          (g.length?g.map(x=>
+            `<div><div style="font-size:12px;font-weight:600;word-break:keep-all">${esc(x.media)}</div>`+
+            (x.sec?`<div style="font-size:10.5px;color:var(--text3);word-break:keep-all;line-height:1.4">${esc(x.sec)}</div>`:'')+
+            (x.note?`<div style="font-size:10px;color:var(--text3);opacity:.8">${esc(x.note)}</div>`:'')+
+            `</div>`).join('')
+           :`<div style="font-size:11px;color:var(--text3);opacity:.6">—</div>`)+
+        `</div></div>`;
+    }).join('')+
+    `</div></div>`+
+    ((daily.length||none.length)?
+      `<div style="margin-top:8px;font-size:11.5px;color:var(--text2);line-height:1.8">`+
+      (daily.length?`<b style="color:var(--accent)">매일</b> ${daily.map(x=>esc(x.media)+(x.p.note?` <span style="color:var(--text3)">${esc(x.p.note)}</span>`:'')).join(' · ')}<br>`:'')+
+      (none.length?`<b style="color:var(--text3)">요일 없음</b> ${none.map(x=>esc(x.media)+(x.p.note?` <span style="color:var(--text3)">${esc(x.p.note)}</span>`:'')).join(' · ')}`:'')+
+      `</div>`:'');
+
+  box.innerHTML=cal+
+    `<div style="overflow-x:auto;margin-top:18px"><table class="fixed" style="min-width:720px"><colgroup>`+
     `<col style="width:150px"><col style="width:150px"><col><col style="width:84px"></colgroup>`+
     `<thead><tr><th>매체</th><th>구분</th><th>건강면 발행정보</th><th>기자</th></tr></thead><tbody>`+
     rows.map(x=>`<tr><td class="nowrap" style="font-weight:600">${esc(x.media)}</td>`+
