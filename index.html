@@ -131,6 +131,8 @@ table{width:auto;max-width:100%;border-collapse:collapse;font-size:13px}
 thead tr{border-bottom:2px solid var(--border)}
 th{padding:7px 14px;text-align:left;color:var(--text3);font-size:11px;font-weight:600;letter-spacing:.05em;white-space:nowrap}
 tbody tr{border-bottom:1px solid var(--border)}
+/* 한 구분 안에서 매체가 바뀌는 자리. 줄 사이 실선보다 굵게 그어 매체 묶음을 끊어 보입니다. */
+tbody tr.mend{border-bottom:2px solid var(--text3)}
 td{padding:7px 14px;vertical-align:top}
 /* 짧은 칼럼은 내용 폭만 차지하게 해서, 남는 공간이 칼럼 사이로 퍼지지 않고
    제목·메모 같은 긴 칼럼에 몰리도록 합니다. */
@@ -2109,14 +2111,17 @@ function ctBody(){
     if(sub) sub.textContent=`기자 ${rows.length}명${ctCat?' · '+ctCat.replace('|',' · ').replace(/ · $/,''):''}${q?` · "${q}" 검색`:''}`;
     // 구분이 바뀌는 자리에 띠를 넣어 시트의 블록 모양을 그대로 보여줍니다.
     let last=null, html='';
-    rows.forEach(r=>{
+    rows.forEach((r,i)=>{
       const g=r.cat+(r.sub?' · '+r.sub:'');
       if(g!==last){
         html+=`<tr><td colspan="5" style="background:var(--surface2);font-size:11px;font-weight:700;`+
               `letter-spacing:.04em;color:var(--text2);padding:7px 14px">${esc(g)}</td></tr>`;
         last=g;
       }
-      html+='<tr>'+
+      // 다음 줄에서 매체가 바뀌면 굵은 선으로 끊습니다. 구분까지 바뀌는 자리는 띠가 이미 끊어 주니 뺍니다.
+      const nx=rows[i+1];
+      const mend=nx && nx.media!==r.media && (nx.cat+(nx.sub?' · '+nx.sub:''))===g;
+      html+=`<tr${mend?' class="mend"':''}>`+
         `<td>${esc(r.media)}</td>`+
         `<td style="color:var(--text2)">${esc(r.dept)}</td>`+
         `<td class="nowrap" style="font-weight:600">${esc(r.name)}</td>`+
