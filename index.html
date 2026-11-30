@@ -343,6 +343,7 @@ footer{text-align:center;padding:1.5rem;font-size:11px;color:var(--text3);border
 
 <!-- ⑦ 참조 자료 — 리스트마다 한 탭씩. 속은 JS 가 채웁니다. -->
 <section class="sec" id="sec-boards"></section>
+<section class="sec" id="sec-contacts"></section>
 <section class="sec" id="sec-ref-doc"></section>
 <section class="sec" id="sec-ref-cand"></section>
 <section class="sec" id="sec-ref-tv"></section>
@@ -567,6 +568,8 @@ const TABS=[
   {id:'radar',    group:'언론 및 연구실적', name:'연구성과 레이더', icon:'🔬', crumb:'PubMed 신규 논문에서 보도자료 후보를 고릅니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('radar')},
   // 참조 리스트는 성격이 제각각이라 한 탭에 묶지 않고 하나씩 둡니다. sheet 는 시트 탭 이름.
   {id:'boards',   group:'자료',      name:'의사 보직자 현황', icon:'🏛️', crumb:'보직자 명단 · 매년 1월 개편',  draw:()=>drawBoards()},
+  // 연락처가 들어 있어 비밀번호를 받습니다(광고와 같은 자물쇠, CONTACT_TABS).
+  {id:'contacts', group:'자료',      name:'출입기자 관리', icon:'📇', crumb:'기자리스트 + 오피니언·편집국장·데스크 · 비밀번호 필요', draw:()=>drawContacts()},
   // 암병원 교수는 시트 내용이 옛 버전이라 2026-11-25에 숨겼습니다.
   // 시트가 갱신되면 이 줄의 주석만 풀면 됩니다(그리는 코드 drawRefDoctors 는 그대로 있습니다).
   // {id:'ref-doc',  group:'자료',      name:'암병원 교수', icon:'🎗️', crumb:'암종별 소속과 교수',           sheet:'암병원 교수', draw:()=>drawRefDoctors()},
@@ -613,7 +616,7 @@ async function fetchAds(pw){
   ADS=j.rows||[];
   mergeAds();
 }
-async function tryUnlock(){
+async function tryUnlock(kind){
   // 두 탭에 비번 칸이 동시에 있을 수 있어, 지금 보고 있는 섹션 안에서만 찾습니다.
   // getElementById 로 찾으면 문서에서 먼저 나오는 쪽(광고·협찬)을 집어 빈 값을 읽습니다.
   const sec=document.querySelector('.sec.active');
@@ -622,10 +625,17 @@ async function tryUnlock(){
   if(!pw){ msg.textContent='비밀번호를 넣어주세요.'; return; }
   msg.textContent='확인 중…';
   try{
-    await fetchAds(pw);
-    sessionStorage.setItem('adPw',pw);
-    LOCKED_TABS.forEach(unlockSection);
-    LOCKED_TABS.forEach(t=>delete drawn[t]);
+    if(kind==='contacts'){
+      await fetchContacts(pw);
+      sessionStorage.setItem('ctPw',pw);
+      CONTACT_TABS.forEach(unlockSection);
+      CONTACT_TABS.forEach(t=>delete drawn[t]);
+    }else{
+      await fetchAds(pw);
+      sessionStorage.setItem('adPw',pw);
+      LOCKED_TABS.forEach(unlockSection);
+      LOCKED_TABS.forEach(t=>delete drawn[t]);
+    }
     show(currentTab());
   }catch(e){
     msg.textContent=String(e.message||e);
@@ -651,7 +661,8 @@ function unlockSection(id){
   const box=sec.querySelector('.lockbox');
   if(box) box.remove();
 }
-function lockBox(sec,name){
+function lockBox(sec,name,kind){
+  kind=kind||'ad';
   if(sec.querySelector('.lockbox')) return;
   document.querySelectorAll('.lockbox').forEach(b=>b.remove());   // 비번 칸은 한 번에 하나만
   const d=document.createElement('div');
@@ -662,12 +673,15 @@ function lockBox(sec,name){
       `유닛 내부용입니다. 비밀번호를 입력해 주세요</div>`+
     `<div style="display:flex;gap:8px;margin-top:14px">`+
       `<input type="password" id="lock-pw" placeholder="비밀번호" style="flex:1" `+
-      `onkeydown="if(event.key==='Enter')tryUnlock()">`+
-      `<button class="fbtn active" onclick="tryUnlock()">열기</button></div>`+
+      `onkeydown="if(event.key==='Enter')tryUnlock('${kind}')">`+
+      `<button class="fbtn active" onclick="tryUnlock('${kind}')">열기</button></div>`+
     `<div id="lock-msg" style="margin-top:10px;font-size:12px;color:var(--accent)"></div>`+
     `<div style="margin-top:14px;font-size:11px;color:var(--text3);line-height:1.6">`+
-      `광고 금액은 공개 피드에 실리지 않습니다. 비밀번호가 맞을 때만 따로 받아옵니다.<br>`+
-      `탭을 닫으면 다시 물어봅니다. 광고·협찬과 광고 집행 히스토리 두 탭에 같이 걸립니다.</div>`;
+      (kind==='contacts'
+        ? `기자 연락처는 공개 피드에 실리지 않습니다. 비밀번호가 맞을 때만 따로 받아옵니다.<br>`+
+          `탭을 닫으면 다시 물어봅니다.`
+        : `광고 금액은 공개 피드에 실리지 않습니다. 비밀번호가 맞을 때만 따로 받아옵니다.<br>`+
+          `탭을 닫으면 다시 물어봅니다. 광고·협찬과 광고 집행 히스토리 두 탭에 같이 걸립니다.`)+`</div>`;
   sec.prepend(d);
 }
 
@@ -746,7 +760,21 @@ function show(id){
     setTimeout(()=>{ const el=document.getElementById('lock-pw'); if(el) el.focus(); },0);
     return;                                   // 잠겨 있으면 그리지 않습니다
   }
-  if(LOCKED_TABS.includes(id)) unlockSection(id); else sec.classList.remove('locked');
+  if(CONTACT_TABS.includes(id) && !contactsUnlocked() && sessionStorage.getItem('ctPw')){
+    sec.classList.add('locked');
+    lockBox(sec, tab.name, 'contacts');
+    sec.querySelector('.lockbox').innerHTML=`<div class="ctitle">${esc(tab.name)}</div>`+
+      `<div class="csub" style="margin-bottom:0">명단을 받아오는 중입니다…</div>`;
+    contactsReady().then(ok=>{ if(ok) delete drawn[id]; show(id); });
+    return;
+  }
+  if(CONTACT_TABS.includes(id) && !contactsUnlocked()){
+    sec.classList.add('locked');
+    lockBox(sec, tab.name, 'contacts');
+    setTimeout(()=>{ const el=document.getElementById('lock-pw'); if(el) el.focus(); },0);
+    return;
+  }
+  if(LOCKED_TABS.includes(id) || CONTACT_TABS.includes(id)) unlockSection(id); else sec.classList.remove('locked');
   if(!drawn[id]){ tab.draw(); drawn[id]=true; }
   if(tab.embed) requestAnimationFrame(fitEmbed);
 }
@@ -762,7 +790,7 @@ function fitEmbed(){
 addEventListener('resize',fitEmbed);
 function currentTab(){ return document.querySelector('.sec.active')?.id.replace('sec-','')||'overview'; }
 function redrawCurrentTab(){ const c=currentTab(); Object.keys(drawn).forEach(k=>delete drawn[k]); show(c); }
-function initDashboard(){ Object.keys(drawn).forEach(k=>delete drawn[k]); adsReady(); show(currentTab()); }
+function initDashboard(){ Object.keys(drawn).forEach(k=>delete drawn[k]); adsReady(); contactsReady(); show(currentTab()); }
 function destroyChart(id){ const c=Chart.getChart(id); if(c) c.destroy(); }
 
 function years(){ return [...new Set(WORK.map(r=>String(r.year)))].filter(y=>/^\d{4}$/.test(y)).sort(); }
@@ -1921,6 +1949,257 @@ function refCell(v){
 }
 function refTable(id){ const t=TABS.find(x=>x.id===id); return (FEED.refs||{})[t.sheet]||null; }
 function refQ(id){ const el=document.getElementById(id+'-q'); return (el&&el.value||'').trim().toLowerCase(); }
+
+/* ──────────────────────────────────────────────────────────────
+   출입기자 관리
+   ──────────────────────────────────────────────────────────────
+   기자 601명의 휴대폰·이메일이 들어 있어 광고와 같은 자물쇠를 겁니다.
+   공개 피드(doGet)에는 아예 없고, 비번이 맞는 POST 로만 받아옵니다.
+   비번은 sessionStorage 에만 둡니다(탭을 닫으면 사라집니다).
+
+   줄 순서는 Apps Script 가 내준 **시트 순서 그대로**입니다.
+   정렬 단추를 달지 마세요 — 시트에서 보던 차례대로 읽는 게 이 표의 쓰임입니다. */
+const CONTACT_TABS=['contacts'];
+let CONTACTS=null;
+let ctTab='list';      // list(기자 전체) · media(매체별) · desk(오피니언·데스크)
+let ctCat='';          // 구분 필터. '구분|소분류' 꼴, 빈 값이면 전체
+let ctOpen={};         // 매체별 탭에서 펼쳐 둔 매체
+
+function contactsUnlocked(){ return !!CONTACTS; }
+async function fetchContacts(pw){
+  const res=await fetch(FEED_URL,{method:'POST',redirect:'follow',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({action:'contacts',pw:pw})});
+  const j=await res.json();
+  if(!j.ok) throw new Error(j.error||'받아오지 못했습니다');
+  CONTACTS=j;
+}
+/* 같은 세션에서 이미 통과했으면 새로고침 뒤에도 조용히 다시 받아옵니다. */
+let ctPromise=null;
+function contactsReady(){
+  if(CONTACTS) return Promise.resolve(true);
+  const pw=sessionStorage.getItem('ctPw');
+  if(!pw) return Promise.resolve(false);
+  if(!ctPromise) ctPromise=fetchContacts(pw).then(()=>true)
+    .catch(()=>{ sessionStorage.removeItem('ctPw'); ctPromise=null; return false; });
+  return ctPromise;
+}
+
+/* 데스크 시트는 매체를 줄여 적습니다(조선일보 → 조선). 꼬리를 떼서 맞추고,
+   꼬리만으로는 못 맞추는 줄임말은 여기 적어 둡니다. 새 줄임말이 생기면 이 표에만 더하세요. */
+const CT_ALIAS={'한경':'한국경제','헤경':'헤럴드경제','아경':'아시아경제','머투':'머니투데이'};
+function ctKey(name){
+  const n=String(name||'').trim();
+  return (CT_ALIAS[n]||n).replace(/\s/g,'').replace(/(일보|신문|방송|뉴스)$/,'');
+}
+
+function ctQ(){ return ((document.getElementById('ct-q')||{}).value||'').trim().toLowerCase(); }
+function setCtTab(v){ ctTab=v; delete drawn['contacts']; show('contacts'); }
+function setCtCat(v){ ctCat=(ctCat===v?'':v); ctBody(); }
+function ctToggle(k){ ctOpen[k]=!ctOpen[k]; ctBody(); }
+
+/** 구분 필터와 검색을 거친 기자 줄. 시트 순서 그대로 둡니다. */
+function ctRows(){
+  const rep=(CONTACTS&&CONTACTS.reporters)||{rows:[]};
+  const q=ctQ();
+  let rows=rep.rows||[];
+  if(ctCat) rows=rows.filter(r=>(r.cat+'|'+r.sub)===ctCat);
+  if(q) rows=rows.filter(r=>[r.cat,r.sub,r.media,r.dept,r.name,r.phone,r.mail].join(' ').toLowerCase().includes(q));
+  return rows;
+}
+
+/** 한 매체에 붙은 오피니언·데스크 줄. 구분·소분류·매체 칸은 카드 머리에 이미 있어 뺍니다. */
+function ctDeskFor(media){
+  const key=ctKey(media), out=[];
+  ((CONTACTS&&CONTACTS.desks)||[]).forEach(b=>{
+    const mi=b.columns.indexOf('매체');
+    if(mi<0) return;
+    const hit=b.rows.filter(r=>ctKey(r[mi])===key);
+    if(!hit.length) return;
+    const cols=b.columns.map((c,i)=>({c:c,i:i})).filter(x=>x.i!==mi && x.c!=='구분' && x.c!=='소분류');
+    out.push({title:b.title, columns:cols.map(x=>x.c), rows:hit.map(r=>cols.map(x=>r[x.i]))});
+  });
+  return out;
+}
+
+function drawContacts(){
+  const sec=document.getElementById('sec-contacts');
+  const q=((document.getElementById('ct-q')||{}).value||'');
+  const tabs=[['list','기자 전체'],['media','매체별'],['desk','오피니언·데스크']];
+  const notes=(CONTACTS&&CONTACTS.notes)||[];
+
+  sec.innerHTML=
+    `<div class="card">`+
+      `<div style="display:flex;align-items:flex-start;flex-wrap:wrap;gap:16px">`+
+        `<div><div class="ctitle">출입기자 관리</div>`+
+        `<div class="csub" id="ct-sub" style="margin-bottom:0"></div></div>`+
+      `</div>`+
+      `<div class="frow" style="margin-top:10px;border-bottom:1px solid var(--border)">`+
+        tabs.map(([v,l])=>`<button class="tbtn${ctTab===v?' active':''}" onclick="setCtTab('${v}')">${l}</button>`).join('')+
+      `</div>`+
+      `<div class="frow" style="margin-top:12px;align-items:center">`+
+        `<input type="search" id="ct-q" value="${esc(q)}" placeholder="매체·기자·부서 검색" style="flex:1;min-width:220px" oninput="ctBody()">`+
+        `<button class="fbtn" onclick="ctCopyMail()">이메일 복사</button>`+
+      `</div>`+
+      `<div class="frow" id="ct-cats" style="margin-top:10px"></div>`+
+      `<div id="ct-body"></div>`+
+      (notes.length?`<div style="margin-top:14px;font-size:11px;color:var(--accent);line-height:1.6">⚠ ${notes.map(esc).join('<br>')}</div>`:'')+
+      `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
+        `시트 「기자리스트」와 「오피니언/편집국장·데스크」를 그대로 읽습니다 · 줄 순서도 시트와 같습니다.<br>`+
+        `고치려면 시트에서 고치세요. 연락처는 공개 피드에 실리지 않고 비밀번호가 맞을 때만 따로 받아옵니다.</div>`+
+    `</div>`;
+
+  ctBody();
+  const el=document.getElementById('ct-q');
+  if(q){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); }
+}
+
+/* 검색창까지 다시 그리면 글자를 치는 도중에 입력칸이 갈려서 한글 조합이 끊깁니다.
+   그래서 여기서는 표·칩·건수만 갈아 끼웁니다. */
+function ctBody(){
+  const box=document.getElementById('ct-body');
+  if(!box) return;
+  const rep=(CONTACTS&&CONTACTS.reporters)||{rows:[],cats:[]};
+  const q=ctQ();
+
+  // 구분 칩 — 시트에 나온 차례 그대로. 데스크 탭에서는 쓰이지 않아 감춥니다.
+  const chips=document.getElementById('ct-cats');
+  if(ctTab==='desk'){ chips.style.display='none'; }
+  else{
+    chips.style.display='';
+    const label=c=>c.cat+(c.sub?' · '+c.sub:'');
+    chips.innerHTML=
+      `<button class="fbtn${ctCat?'':' active'}" onclick="setCtCat('')">전체 ${(rep.rows||[]).length}</button>`+
+      (rep.cats||[]).map(c=>{
+        const k=c.cat+'|'+c.sub;
+        return `<button class="fbtn${ctCat===k?' active':''}" data-k="${esc(k)}" onclick="setCtCat(this.dataset.k)">`+
+               `${esc(label(c))} <span style="opacity:.55">${c.n}</span></button>`;
+      }).join('');
+  }
+
+  if(ctTab==='desk'){ ctDeskBody(box); return; }
+
+  const rows=ctRows();
+  const sub=document.getElementById('ct-sub');
+  if(ctTab==='list'){
+    if(sub) sub.textContent=`기자 ${rows.length}명${ctCat?' · '+ctCat.replace('|',' · ').replace(/ · $/,''):''}${q?` · "${q}" 검색`:''}`;
+    // 구분이 바뀌는 자리에 띠를 넣어 시트의 블록 모양을 그대로 보여줍니다.
+    let last=null, html='';
+    rows.forEach(r=>{
+      const g=r.cat+(r.sub?' · '+r.sub:'');
+      if(g!==last){
+        html+=`<tr><td colspan="5" style="background:var(--surface2);font-size:11px;font-weight:700;`+
+              `letter-spacing:.04em;color:var(--text2);padding:7px 14px">${esc(g)}</td></tr>`;
+        last=g;
+      }
+      html+='<tr>'+
+        `<td>${esc(r.media)}</td>`+
+        `<td style="color:var(--text2)">${esc(r.dept)}</td>`+
+        `<td style="font-weight:600">${esc(r.name)}</td>`+
+        `<td class="nowrap" style="color:var(--text2)">${esc(r.phone)}</td>`+
+        `<td style="word-break:break-all">${ctMail(r.mail)}</td></tr>`;
+    });
+    box.innerHTML=
+      `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:820px"><colgroup>`+
+      `<col style="width:140px"><col style="width:190px"><col style="width:92px"><col style="width:126px"><col></colgroup>`+
+      `<thead><tr><th>매체</th><th>부서</th><th>기자</th><th>휴대폰</th><th>이메일</th></tr></thead>`+
+      `<tbody>${html}</tbody></table>`+
+      (rows.length?'':'<div class="empty">조건에 맞는 기자가 없습니다</div>')+
+      `</div>`;
+    return;
+  }
+
+  // 매체별 — 기자리스트에 나온 차례대로 매체를 세우고, 데스크 줄을 같은 카드에 붙입니다.
+  const order=[], byMedia={};
+  rows.forEach(r=>{
+    if(!byMedia[r.media]){ byMedia[r.media]={cat:r.cat,sub:r.sub,rows:[]}; order.push(r.media); }
+    byMedia[r.media].rows.push(r);
+  });
+  if(sub) sub.textContent=`매체 ${order.length}곳 · 기자 ${rows.length}명${q?` · "${q}" 검색`:''}`;
+
+  box.innerHTML=`<div style="margin-top:16px">`+order.map(m=>{
+    const g=byMedia[m], open=ctOpen[m]||!!q;      // 검색 중에는 걸린 매체를 펼쳐 둡니다
+    const desks=open?ctDeskFor(m):[];
+    const deskN=ctDeskFor(m).reduce((n,b)=>n+b.rows.length,0);
+    return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:8px">`+
+      `<div style="display:flex;align-items:center;gap:9px;cursor:pointer" data-m="${esc(m)}" onclick="ctToggle(this.dataset.m)">`+
+        `<span style="color:var(--text3);font-size:12px">${open?'▾':'▸'}</span>`+
+        `<span style="font-weight:600">${esc(m)}</span>`+
+        `<span class="pill" style="background:var(--surface2);color:var(--text2)">${esc(g.cat+(g.sub?' · '+g.sub:''))}</span>`+
+        `<span style="margin-left:auto;font-size:12px;color:var(--text3)">기자 ${g.rows.length}${deskN?` · 데스크 ${deskN}`:''}</span>`+
+      `</div>`+
+      (open?
+        `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:660px"><colgroup>`+
+        `<col style="width:190px"><col style="width:92px"><col style="width:126px"><col></colgroup>`+
+        `<thead><tr><th>부서</th><th>기자</th><th>휴대폰</th><th>이메일</th></tr></thead><tbody>`+
+        g.rows.map(r=>`<tr><td style="color:var(--text2)">${esc(r.dept)}</td>`+
+          `<td style="font-weight:600">${esc(r.name)}</td>`+
+          `<td class="nowrap" style="color:var(--text2)">${esc(r.phone)}</td>`+
+          `<td style="word-break:break-all">${ctMail(r.mail)}</td></tr>`).join('')+
+        `</tbody></table></div>`+
+        desks.map(b=>ctBlockTable(b,'10px')).join('')
+      :'')+
+      `</div>`;
+  }).join('')+
+  (order.length?'':'<div class="empty">조건에 맞는 매체가 없습니다</div>')+`</div>`;
+}
+
+/** 오피니언·데스크 탭 — 시트가 한 탭에 담아 둔 표 두 개를 그대로 나눠 그립니다. */
+function ctDeskBody(box){
+  const q=ctQ(), blocks=(CONTACTS&&CONTACTS.desks)||[];
+  let total=0;
+  const html=blocks.map(b=>{
+    const rows=q?b.rows.filter(r=>r.join(' ').toLowerCase().includes(q)):b.rows;
+    total+=rows.length;
+    return `<div style="margin-top:18px"><div style="font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:6px">`+
+      `${esc(b.title)} <span style="font-weight:500;color:var(--text3)">${rows.length}행</span></div>`+
+      ctBlockTable({title:'',columns:b.columns,rows:rows},'0')+`</div>`;
+  }).join('');
+  const sub=document.getElementById('ct-sub');
+  if(sub) sub.textContent=`오피니언·편집국장·데스크 ${total}행${q?` · "${q}" 검색`:''}`;
+  box.innerHTML=html||'<div class="empty">명단을 받아오지 못했습니다</div>';
+}
+
+/** 열 뜻이 블록마다 달라 머리글을 그대로 쓰는 표. */
+function ctBlockTable(b,top){
+  return (b.title?`<div style="margin-top:${top};font-size:11.5px;font-weight:700;color:var(--text3)">${esc(b.title)}</div>`:'')+
+    `<div style="overflow-x:auto;margin-top:${b.title?'4px':top}"><table style="min-width:620px">`+
+    `<thead><tr>${b.columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`+
+    b.rows.map(r=>'<tr>'+r.map(v=>
+      `<td style="white-space:pre-line;word-break:keep-all;color:var(--text2)">${/@/.test(v)?ctMail(v):esc(v)}</td>`).join('')+'</tr>').join('')+
+    `</tbody></table>`+(b.rows.length?'':'<div class="empty">해당 줄이 없습니다</div>')+`</div>`;
+}
+
+function ctMail(v){
+  const s=String(v||'').trim();
+  if(!s) return '';
+  if(!/@/.test(s)) return esc(s);
+  return `<a href="mailto:${esc(s)}" style="color:var(--accent);text-decoration:none">${esc(s)}</a>`;
+}
+
+/** 지금 화면에 걸러 둔 줄의 이메일만 모아 복사합니다. 메일 프로그램에 그대로 붙습니다. */
+async function ctCopyMail(){
+  let mails=[];
+  if(ctTab==='desk'){
+    const q=ctQ();
+    ((CONTACTS&&CONTACTS.desks)||[]).forEach(b=>{
+      const mi=b.columns.findIndex(c=>/mail/i.test(c));
+      if(mi<0) return;
+      (q?b.rows.filter(r=>r.join(' ').toLowerCase().includes(q)):b.rows)
+        .forEach(r=>String(r[mi]||'').split(/[\s,;]+/).forEach(x=>{ if(/@/.test(x)) mails.push(x); }));
+    });
+  }else{
+    ctRows().forEach(r=>{ if(/@/.test(r.mail||'')) mails.push(r.mail.trim()); });
+  }
+  mails=[...new Set(mails)];
+  if(!mails.length){ alert('복사할 이메일이 없습니다.'); return; }
+  try{
+    await navigator.clipboard.writeText(mails.join('; '));
+    alert(mails.length+'개 이메일을 복사했습니다.');
+  }catch(e){
+    window.prompt('아래를 복사하세요', mails.join('; '));
+  }
+}
 
 /**
  * 인터뷰 후보·명의 출연진·특이사항처럼 평범한 표는 이 하나로 그립니다.

@@ -19,7 +19,7 @@
  */
 
 /** 고칠 때마다 올리세요. 대시보드 '전체 현황' 맨 아래에 찍혀서, 재배포가 먹었는지 바로 보입니다. */
-const SCRIPT_VERSION = '2026-11-26b';
+const SCRIPT_VERSION = '2026-11-30a';
 
 const SPREADSHEET_ID = '15mRKud-otGhbvY5efenonaZxjlHGKRMhDU9LmoAA2WA';
 
@@ -362,6 +362,155 @@ function notionProps_(f) {
   return p;
 }
 
+/* ── 출입기자 명단 (잠긴 경로) ──
+ *
+ * 기자 601명의 휴대폰·이메일이 들어 있습니다. 공개 피드(doGet)에는 **절대** 싣지 않습니다.
+ * 광고와 같은 방식으로, VIEW_PW 가 맞는 POST 에만 따로 내줍니다.
+ * 그래서 비번을 모르면 이 주소를 직접 열어도 연락처가 아예 오지 않습니다.
+ *
+ * REF_TABS 에 넣으면 안 됩니다 — 거기 거치면 CONTACT_HEADERS 가 연락처 열을 통째로 버립니다.
+ *
+ * 줄 순서는 **시트 순서 그대로** 내보냅니다. 대시보드가 이 순서를 기본으로 씁니다.
+ */
+const CONTACT_LIST_SHEET = '기자리스트';
+const CONTACT_DESK_SHEET = '오피니언/편집국장·데스크';
+
+function contacts_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var out = {notes: []};
+
+  var s1 = sheetByName_(ss, CONTACT_LIST_SHEET);
+  out.reporters = s1 ? reporterList_(s1, out.notes)
+                     : {rows: [], cats: [], error: '「' + CONTACT_LIST_SHEET + '」 탭이 없습니다'};
+
+  var s2 = sheetByName_(ss, CONTACT_DESK_SHEET);
+  out.desks = s2 ? deskBlocks_(s2) : [];
+  if (!s2) out.notes.push('「' + CONTACT_DESK_SHEET + '」 탭이 없습니다');
+
+  return out;
+}
+
+/** 줄바꿈이 섞인 칸을 한 줄로 폅니다(구분 '의료\n전문지' → '의료 전문지'). */
+function flat_(v) { return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+/**
+ * 기자리스트.
+ *   A 구분(세로 병합) · B 소분류(종합지·경제지에만) · C 매체(세로 병합)
+ *   D 부서 · E 기자 · F 휴대폰 · G 이메일
+ * 병합 칸은 두 번째 줄부터 빈 값으로 읽히므로 위 줄 값을 이어 붙입니다.
+ * 구분이 바뀌면 소분류와 매체를 비웁니다 — 안 그러면 '일간지 헬스'가 '경제2'를 물고 갑니다.
+ */
+function reporterList_(sheet, notes) {
+  var values = sheet.getDataRange().getDisplayValues();
+  var h = -1;
+  for (var i = 0; i < values.length && i < 10; i++) {
+    if (norm_(values[i][0]) === '구분') { h = i; break; }
+  }
+  if (h < 0) return {rows: [], cats: [], error: '헤더(구분)를 못 찾았습니다'};
+
+  var cat = '', sub = '', media = '', rows = [], cats = [], seen = {};
+  for (var r = h + 1; r < values.length; r++) {
+    var v = values[r];
+    var a = flat_(v[0]), b = flat_(v[1]), m = flat_(v[2]);
+
+    if (a) {
+      // 구분 칸에 전화번호가 섞인 메모를 적어 둔 블록이 있습니다(현재 1곳, 72명).
+      // 그대로 쓰면 그 메모가 분류 이름이 되므로 '미분류'로 돌리고 메모는 따로 알립니다.
+      if (/\d{2,4}-\d{3,4}-\d{4}/.test(a)) {
+        notes.push('「기자리스트」 ' + (r + 1) + '행 구분 칸이 메모로 덮여 있어 미분류로 둡니다: ' + a);
+        a = '미분류';
+      }
+      cat = a; sub = ''; media = '';
+    }
+    if (b) { sub = (b === '>' ? '' : b); media = ''; }
+    if (m) media = m;
+
+    var name = flat_(v[4]);
+    if (!name) continue;          // 빈 줄, 그리고 대표 전화번호만 적힌 줄
+
+    rows.push({cat: cat, sub: sub, media: media, dept: flat_(v[3]),
+               name: name, phone: flat_(v[5]), mail: flat_(v[6]), row: r + 1});
+
+    var key = cat + '|' + sub;
+    if (!seen[key]) { seen[key] = {cat: cat, sub: sub, n: 0}; cats.push(seen[key]); }
+    seen[key].n++;
+  }
+  return {rows: rows, cats: cats};
+}
+
+/**
+ * 오피니언/편집국장·데스크 탭은 **한 탭에 표가 두 개**입니다.
+ * A 칸이 '구분'인 줄을 머리글로 보고, 그 바로 윗줄을 표 제목으로 씁니다.
+ * 두 표는 열 뜻이 다릅니다(앞은 부서/부장/기자, 뒤는 편집국장/데스크 출입부서·이름·직책).
+ * 뒤쪽 표는 머리글이 두 줄이라('데스크' 아래 '출입 부서·이름·직책') 합쳐서 씁니다.
+ */
+function deskBlocks_(sheet) {
+  var values = sheet.getDataRange().getDisplayValues();
+  var heads = [];
+  for (var i = 0; i < values.length; i++) if (norm_(values[i][0]) === '구분') heads.push(i);
+
+  var blocks = [];
+  for (var k = 0; k < heads.length; k++) {
+    var h = heads[k];
+    var title = h > 0 ? flat_(values[h - 1][0]) : '';
+    var nx = values[h + 1] || [];
+    var filled = nx.filter(function (c) { return String(c || '').trim(); }).length;
+    // 머리글 둘째 줄: 구분·매체가 비어 있는데 다른 칸에 이름표가 둘 이상 있는 줄
+    var h2 = (!flat_(nx[0]) && !flat_(nx[2]) && filled >= 2) ? h + 1 : -1;
+
+    var top = carryAcross_(values[h]);
+    var header = top.map(function (t, c) {
+      var low = h2 >= 0 ? flat_(values[h2][c]) : '';
+      return (t && low) ? (t + ' ' + low) : (low || t);
+    });
+
+    var start = (h2 >= 0 ? h2 : h) + 1;
+    // 다음 블록은 '제목 줄 + 머리글 줄'로 시작하므로 그 제목 줄 앞에서 끊습니다
+    var stop = (k + 1 < heads.length) ? heads[k + 1] - 1 : values.length;
+
+    var cat = '', sub = '', media = '', rows = [];
+    for (var r = start; r < stop; r++) {
+      var v = values[r];
+      var a = flat_(v[0]), b = flat_(v[1]), m = flat_(v[2]);
+      if (a) { cat = a; sub = ''; media = ''; }
+      if (b) { sub = b; media = ''; }
+      if (m) media = m;
+
+      var rest = [];
+      for (var c2 = 3; c2 < header.length; c2++) rest.push(String(v[c2] || '').trim());
+      if (!rest.some(function (x) { return x; })) continue;   // 빈 줄
+
+      rows.push([cat, sub, media].concat(rest));
+    }
+    if (!rows.length) continue;
+
+    // 데이터가 통째로 빈 열은 버립니다(B 소분류 칸이 머리글만 있는 블록 등)
+    var cols = [{name: '구분', i: 0}, {name: '소분류', i: 1}];
+    for (var c3 = 2; c3 < header.length; c3++) if (header[c3]) cols.push({name: header[c3], i: c3});
+    cols = cols.filter(function (col) {
+      return rows.some(function (row) { return row[col.i]; });
+    });
+
+    blocks.push({
+      title: title,
+      columns: cols.map(function (col) { return col.name; }),
+      rows: rows.map(function (row) { return cols.map(function (col) { return row[col.i]; }); })
+    });
+  }
+  return blocks;
+}
+
+/** 가로로 병합된 머리글 칸을 오른쪽으로 이어 붙입니다('데스크' 가 E~G 를 덮는 경우). */
+function carryAcross_(row) {
+  var out = [], cur = '';
+  for (var i = 0; i < row.length; i++) {
+    var v = flat_(row[i]);
+    if (v) cur = v;
+    out.push(v || cur);
+  }
+  return out;
+}
+
 /* ── 공휴일 ── */
 
 /**
@@ -489,6 +638,17 @@ function doPost(e) {
       out.ok = true;
       out.rows = buildFeed_().work.filter(function (r) { return LOCKED_SOURCES.indexOf(r.source) >= 0; });
       return jsonOut_(out);
+    }
+
+    // 출입기자 명단 내주기 — 보기 전용 비번(VIEW_PW)
+    if (body.action === 'contacts') {
+      var cpw = props.getProperty('VIEW_PW');
+      if (!cpw) { out.error = '스크립트에 VIEW_PW 가 없습니다'; return jsonOut_(out); }
+      if (String(body.pw || '') !== cpw) { out.error = '비밀번호가 다릅니다'; return jsonOut_(out); }
+      var c = contacts_();
+      c.ok = true;
+      c.script = SCRIPT_VERSION;
+      return jsonOut_(c);
     }
 
     // 아래는 모두 쓰기 비번(EDIT_PW)
