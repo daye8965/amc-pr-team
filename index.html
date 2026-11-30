@@ -1972,7 +1972,13 @@ async function fetchContacts(pw){
     body:JSON.stringify({action:'contacts',pw:pw})});
   const j=await res.json();
   if(!j.ok) throw new Error(j.error||'받아오지 못했습니다');
-  (((j.reporters||{}).rows)||[]).forEach(r=>{ const m=ctSplitMedia(r.media); r.media=m.media; r.pub=m.pub; });
+  (((j.reporters||{}).rows)||[]).forEach(r=>{
+    const m=ctSplitMedia(r.media); r.media=m.media; r.pub=m.pub;
+    if(CT_CAT_FIX[r.cat]) r.cat=CT_CAT_FIX[r.cat];
+  });
+  (((j.reporters||{}).cats)||[]).forEach(c=>{ if(CT_CAT_FIX[c.cat]) c.cat=CT_CAT_FIX[c.cat]; });
+  j.notes=(j.notes||[]).map(t=>Object.keys(CT_CAT_FIX)
+    .reduce((x,k)=>x.replace(k+'로 둡니다','「'+CT_CAT_FIX[k]+'」로 둡니다'),t));
   CONTACTS=j;
 }
 /* 같은 세션에서 이미 통과했으면 새로고침 뒤에도 조용히 다시 받아옵니다. */
@@ -1993,6 +1999,11 @@ function ctKey(name){
   const n=String(name||'').trim();
   return (CT_ALIAS[n]||n).replace(/\s/g,'').replace(/(일보|신문|방송|뉴스)$/,'');
 }
+
+/* 시트 「기자리스트」 502행의 구분 칸이 메모로 덮여 있어 Apps Script 가 그 블록(72명)을 `미분류` 로 돌려줍니다.
+   원래 분류 이름은 「강남서」 입니다(2026-11-30 확인). 시트 502행 구분 칸을 고치면 이 표는 저절로 할 일이 없어집니다.
+   ※ 분류 이름을 그냥 바꾸고 싶을 때 쓰는 자리가 아닙니다. 분류는 시트에서 고치세요. */
+const CT_CAT_FIX={'미분류':'강남서'};
 
 /* 시트 매체 칸에는 매체명 뒤에 건강면 발행정보가 같이 적혀 있습니다
    ('조선일보 비정기적 - 헬스조선 / 목 - Health'). 요일·주기 표시가 시작되는 자리에서 잘라
