@@ -1970,6 +1970,7 @@ let CONTACTS=null;
 let ctTab='list';      // list(기자 전체) · media(매체별) · desk(오피니언·데스크)
 let ctCat='';          // 구분 필터. '구분|소분류' 꼴, 빈 값이면 전체
 let ctOpen={};         // 매체별 탭에서 펼쳐 둔 매체
+let ctG='';            // 기사 실적 탭에서 펼쳐 둔 갈래
 
 function contactsUnlocked(){ return !!CONTACTS; }
 async function fetchContacts(pw){
@@ -2025,6 +2026,7 @@ function ctQ(){ return ((document.getElementById('ct-q')||{}).value||'').trim().
 function setCtTab(v){ ctTab=v; delete drawn['contacts']; show('contacts'); }
 function setCtCat(v){ ctCat=(ctCat===v?'':v); ctBody(); }
 function ctToggle(k){ ctOpen[k]=!ctOpen[k]; ctBody(); }
+function setCtG(g){ ctG=(ctG===g?'':g); ctBody(); }
 
 /** 구분 필터와 검색을 거친 기자 줄. 시트 순서 그대로 둡니다. */
 function ctRows(){
@@ -2372,10 +2374,16 @@ function ctDistBody(box){
     .filter(x=>x.roster||x.art).sort((a,b)=>b.art-a.art);
   const top=Object.values(who).sort((a,b)=>b.n-a.n);
   const wrote=top.length;
+  /* 자료를 보내지 않는 외신 122명이 모수에 들어가면 '쓴 비율'이 실제보다 낮게 보입니다.
+     그래서 아래 두 칸만 외신을 빼고 셉니다(2026-11-30, 사용자 지시). 표와 차트는 전부 그대로입니다. */
+  const EX='외신';
+  const rosterEx=rows.filter(r=>(CT_GROUP_OF[r.cat]||'그 외')!==EX).length;
+  const wroteEx=top.filter(x=>x.g!==EX).length;
 
   const sub=document.getElementById('ct-sub');
   if(sub) sub.textContent=`${HNEWS.from}~${HNEWS.to} · 아산 기사 ${HNEWS.total.toLocaleString()}건 중 출입기자 ${HNEWS.rows.length.toLocaleString()}건`;
 
+  // 라벨에는 (외신 제외) 같은 꼬리표를 달 수 있어 태그를 그대로 둡니다. 값은 전부 코드가 만든 숫자입니다.
   const card=(l,v,h)=>`<div style="flex:1;min-width:130px;border:1px solid var(--border);border-radius:10px;padding:10px 12px">`+
     `<div style="font-size:11px;color:var(--text3)">${l}</div>`+
     `<div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>`+
@@ -2385,20 +2393,25 @@ function ctDistBody(box){
     `<div class="frow" style="margin-top:16px;gap:8px">`+
       card('아산 기사',HNEWS.total.toLocaleString()+'건',HNEWS.from+' ~ '+HNEWS.to)+
       card('출입기자 기사',HNEWS.rows.length.toLocaleString()+'건',(HNEWS.rows.length/(HNEWS.total||1)*100).toFixed(1)+'%')+
-      card('기사 쓴 출입기자',wrote+'명','명단 '+rows.length+'명 중 '+(wrote/(rows.length||1)*100).toFixed(0)+'%')+
-      card('한 건도 없음',(rows.length-wrote)+'명','명단에는 있지만 기간 중 0건')+
+      card('기사 쓴 출입기자 <span style="font-weight:400">(외신 제외)</span>',wroteEx+'명',
+           '명단 '+rosterEx+'명 중 '+(wroteEx/(rosterEx||1)*100).toFixed(0)+'%')+
+      card('한 건도 없음 <span style="font-weight:400">(외신 제외)</span>',(rosterEx-wroteEx)+'명',
+           '명단에는 있지만 기간 중 0건')+
     `</div>`+
     `<div style="height:${Math.max(220,list.length*30+40)}px;margin-top:18px"><canvas id="c-ct-dist"></canvas></div>`+
     `<div style="overflow-x:auto;margin-top:14px"><table class="fixed" style="min-width:760px"><colgroup>`+
     `<col style="width:120px"><col style="width:96px"><col style="width:104px"><col style="width:92px"><col style="width:96px"><col></colgroup>`+
     `<thead><tr><th>갈래</th><th>명단</th><th>기사 쓴 기자</th><th>기사</th><th>기자당</th><th>쓴 비율</th></tr></thead><tbody>`+
-    list.map(o=>`<tr><td style="font-weight:600">${esc(o.g)}</td>`+
+    list.map(o=>`<tr data-g="${esc(o.g)}" onclick="setCtG(this.dataset.g)" style="cursor:pointer`+
+      (ctG===o.g?';background:var(--surface2)':'')+`">`+
+      `<td style="font-weight:600">${ctG===o.g?'▾':'▸'} ${esc(o.g)}</td>`+
       `<td class="nowrap" style="color:var(--text2)">${o.roster}명</td>`+
       `<td class="nowrap" style="color:var(--text2)">${o.wrote}명</td>`+
       `<td class="nowrap" style="font-weight:600">${o.art}건</td>`+
       `<td class="nowrap" style="color:var(--text2)">${(o.art/(o.roster||1)).toFixed(1)}건</td>`+
       `<td class="nowrap" style="color:var(--text2)">${(o.wrote/(o.roster||1)*100).toFixed(0)}%</td></tr>`).join('')+
     `</tbody></table></div>`+
+    ctGroupDetail(rows,who)+
     `<div style="margin-top:22px;font-size:12.5px;font-weight:700;color:var(--text2)">많이 쓴 출입기자 <span style="font-weight:500;color:var(--text3)">${wrote}명 전체</span></div>`+
     `<div style="overflow-x:auto;margin-top:6px"><table class="fixed" style="min-width:720px"><colgroup>`+
     `<col style="width:52px"><col style="width:150px"><col><col style="width:120px"><col style="width:84px"></colgroup>`+
@@ -2424,11 +2437,39 @@ function ctDistBody(box){
         backgroundColor:list.map((o,i)=>i===0?'#b5603f':'#e2d9cc'),
         borderRadius:3,barPercentage:.72}]},
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
+      onClick:(e,els)=>{ if(els.length) setCtG(list[els[0].index].g); },
       plugins:{legend:{display:false},tooltip:{callbacks:{
         label:c=>{ const o=list[c.dataIndex];
           return o.art+'건 · 명단 '+o.roster+'명 중 '+o.wrote+'명이 씀'; }}}},
       scales:{x:{grid:{color:'rgba(42,39,36,0.08)'},ticks:{color:tx,precision:0},beginAtZero:true},
               y:{grid:{display:false},ticks:{color:tx,font:{size:12}}}}}});
+}
+
+/** 갈래 한 줄을 눌렀을 때 그 아래 펴지는 세부내역.
+    기사를 쓴 사람만이 아니라 **그 갈래 명단 전원**을 싣습니다 — 0건이 누군지가 이 표의 쓸모입니다. */
+function ctGroupDetail(rows,who){
+  if(!ctG) return '';
+  const mine=rows.filter(r=>(CT_GROUP_OF[r.cat]||'그 외')===ctG);
+  if(!mine.length) return '';
+  const n=r=>{ const k=r.name.replace(/\(.*$/,'').trim()+'|'+r.media; return who[k]?who[k].n:0; };
+  const sorted=mine.map((r,i)=>({r:r,n:n(r),i:i})).sort((a,b)=>b.n-a.n||a.i-b.i);
+  const wrote=sorted.filter(x=>x.n).length;
+  const art=sorted.reduce((t,x)=>t+x.n,0);
+  return `<div style="margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:12px 14px">`+
+    `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">`+
+      `<span style="font-size:12.5px;font-weight:700">${esc(ctG)} 세부내역</span>`+
+      `<span style="font-size:11px;color:var(--text3)">명단 ${mine.length}명 · 쓴 기자 ${wrote}명 · 합계 ${art}건(공동 바이라인 중복)</span>`+
+      `<button class="fbtn" style="margin-left:auto" onclick="setCtG('')">닫기</button></div>`+
+    `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:720px"><colgroup>`+
+    `<col style="width:150px"><col><col style="width:170px"><col style="width:140px"><col style="width:76px"></colgroup>`+
+    `<thead><tr><th>매체</th><th>부서</th><th>기자</th><th>시트 구분</th><th>기사</th></tr></thead><tbody>`+
+    sorted.map(x=>`<tr${x.n?'':' style="opacity:.55"'}>`+
+      `<td class="nowrap">${esc(x.r.media)}</td>`+
+      `<td style="color:var(--text2)">${esc(x.r.dept)}</td>`+
+      `<td class="nowrap" style="font-weight:600">${esc(x.r.name)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${esc(x.r.cat+(x.r.sub?' · '+x.r.sub:''))}</td>`+
+      `<td class="nowrap" style="font-weight:${x.n?'600':'400'};color:${x.n?'inherit':'var(--text3)'}">${x.n?x.n+'건':'0'}</td></tr>`).join('')+
+    `</tbody></table></div></div>`;
 }
 
 /** 오피니언·데스크 탭 — 시트가 한 탭에 담아 둔 표 두 개를 그대로 나눠 그립니다. */
