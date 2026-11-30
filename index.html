@@ -2053,7 +2053,7 @@ function ctDeskFor(media){
 function drawContacts(){
   const sec=document.getElementById('sec-contacts');
   const q=((document.getElementById('ct-q')||{}).value||'');
-  const tabs=[['list','기자 전체'],['media','매체별'],['pub','건강면 발행정보'],['desk','오피니언·데스크'],['dist','분포 분석']];
+  const tabs=[['list','기자 전체'],['media','매체별'],['pub','건강면 발행정보'],['desk','오피니언·데스크'],['dist','기사 실적']];
   const notes=(CONTACTS&&CONTACTS.notes)||[];
 
   sec.innerHTML=
@@ -2283,66 +2283,151 @@ const CT_GROUPS=[
 ];
 const CT_GROUP_OF=(()=>{ const m={}; CT_GROUPS.forEach(([g,cs])=>cs.forEach(c=>m[c]=g)); return m; })();
 
-/** 분포 분석 탭 — 갈래별 기자·매체 수. 구분 칩과 검색은 쓰지 않고 601명 전부를 셉니다. */
+/* ── 기사 실적 ──
+ * 「병원 뉴스 수집」(hospital-news-dashboard)이 매일 모으는 news.csv 를 그대로 읽습니다.
+ * 저쪽 enrich_articles.py 가 **같은 기자리스트 시트**와 대조해 `출입기자` 칸에 Y 를 찍어 두어서,
+ * 여기서는 이름만 명단에 붙여 갈래별로 세면 됩니다. 둘 다 daye8965.github.io 라 같은 출처입니다.
+ * 파일이 19MB(압축 5MB)라 탭을 열 때 한 번만 받아 메모리에만 둡니다 — sessionStorage 에는 안 들어갑니다.
+ */
+const HNEWS_CSV='https://daye8965.github.io/hospital-news-dashboard/news.csv';
+const HNEWS_GROUP='아산';
+let HNEWS=null, newsPromise=null, newsErr='';
+
+/** 따옴표 안의 쉼표·줄바꿈까지 지키는 최소 CSV 파서. 요약 칸에 둘 다 들어 있습니다. */
+function ctCsv(t){
+  const rows=[]; let f='',row=[],q=false;
+  for(let i=0;i<t.length;i++){ const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){ row.push(f); f=''; }
+    else if(c==='\n'){ row.push(f); f=''; rows.push(row); row=[]; }
+    else if(c!=='\r') f+=c;
+  }
+  if(f||row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function newsReady(){
+  if(HNEWS) return Promise.resolve(true);
+  if(!newsPromise) newsPromise=(async()=>{
+    const res=await fetch(HNEWS_CSV,{cache:'no-cache'});
+    if(!res.ok) throw new Error('기사 파일을 받지 못했습니다 ('+res.status+')');
+    const raw=ctCsv((await res.text()).replace(/^﻿/,''));
+    const head=raw[0]||[], ix={}; head.forEach((h,i)=>ix[String(h).trim()]=i);
+    if(ix['출입기자']===undefined||ix['기자명']===undefined) throw new Error('기사 파일에 기자명·출입기자 칸이 없습니다');
+    let total=0, min='', max='';
+    const rows=[];
+    for(let k=1;k<raw.length;k++){
+      const r=raw[k];
+      if(r[ix['병원그룹']]!==HNEWS_GROUP) continue;
+      total++;
+      const d=String(r[ix['날짜']]||'');
+      if(d){ if(!min||d<min) min=d; if(!max||d>max) max=d; }
+      if(r[ix['출입기자']]!=='Y') continue;
+      rows.push({d:d, media:String(r[ix['매체']]||'').trim(),
+        names:String(r[ix['기자명']]||'').split(/\s*,\s*/).map(x=>x.replace(/\(.*$/,'').trim()).filter(Boolean)});
+    }
+    HNEWS={total:total, rows:rows, from:min, to:max};
+    return true;
+  })().catch(e=>{ newsErr=e.message||String(e); newsPromise=null; return false; });
+  return newsPromise;
+}
+
+/** 기사 실적 탭 — 출입기자 명단 × 「병원 뉴스 수집」 기사. 구분 칩과 검색은 쓰지 않습니다. */
 function ctDistBody(box){
   const rows=(CONTACTS&&CONTACTS.reporters&&CONTACTS.reporters.rows)||[];
-  const G={};
-  CT_GROUPS.forEach(([g])=>G[g]={g:g,n:0,media:new Set(),cats:{}});
-  rows.forEach(r=>{
-    const g=CT_GROUP_OF[r.cat]||'그 외', o=G[g];
-    o.n++; o.media.add(r.media);
-    const c=r.cat+(r.sub?' · '+r.sub:'');
-    o.cats[c]=(o.cats[c]||0)+1;
+  const roster={}; CT_GROUPS.forEach(([g])=>roster[g]=0);
+  rows.forEach(r=>{ const g=CT_GROUP_OF[r.cat]||'그 외'; roster[g]=(roster[g]||0)+1; });
+
+  if(!HNEWS){
+    box.innerHTML=`<div class="empty" style="margin-top:20px">`+
+      (newsErr?`기사를 불러오지 못했습니다 — ${esc(newsErr)}<br>`+
+        `<button class="fbtn" style="margin-top:8px" onclick="newsErr='';ctBody()">다시 시도</button>`
+       :`「병원 뉴스 수집」에서 기사를 불러오는 중입니다… (19MB, 처음 한 번만)`)+`</div>`;
+    if(!newsErr) newsReady().then(()=>{ if(ctTab==='dist') ctBody(); });
+    return;
+  }
+
+  // 기자명으로 명단에 붙입니다. 같은 이름이 여러 매체에 있으면 기사 매체와 맞는 쪽을 고릅니다.
+  const byName={};
+  rows.forEach(r=>{ const n=r.name.replace(/\(.*$/,'').trim(); (byName[n]=byName[n]||[]).push(r); });
+  const who={}, gArt={}, gRep={};
+  let unmatched=0;
+  HNEWS.rows.forEach((a,i)=>{
+    let any=false;
+    a.names.forEach(n=>{
+      const c=byName[n]; if(!c) return; any=true;
+      const pick=c.find(x=>ctKey(x.media)===ctKey(a.media))||c[0];
+      const k=n+'|'+pick.media;
+      if(!who[k]) who[k]={name:n, media:pick.media, g:CT_GROUP_OF[pick.cat]||'그 외',
+                          cat:pick.cat+(pick.sub?' · '+pick.sub:''), n:0};
+      who[k].n++;
+      const g=who[k].g;
+      (gArt[g]=gArt[g]||new Set()).add(i);
+      (gRep[g]=gRep[g]||new Set()).add(k);
+    });
+    if(!any) unmatched++;
   });
-  const list=Object.values(G).filter(o=>o.n).sort((a,b)=>b.n-a.n);
-  const total=rows.length||1;
-  const allMedia=new Set(rows.map(r=>r.media)).size;
-  const pub=new Set(rows.filter(r=>r.pub).map(r=>r.media)).size;
-  const mail=rows.filter(r=>/@/.test(r.mail||'')).length;
+  const list=Object.keys(roster).map(g=>({g:g, roster:roster[g],
+      wrote:(gRep[g]||{size:0}).size, art:(gArt[g]||{size:0}).size}))
+    .filter(x=>x.roster||x.art).sort((a,b)=>b.art-a.art);
+  const top=Object.values(who).sort((a,b)=>b.n-a.n);
+  const wrote=top.length;
 
   const sub=document.getElementById('ct-sub');
-  if(sub) sub.textContent=`기자 ${rows.length}명 · 매체 ${allMedia}곳 · 갈래 ${list.length}개`;
+  if(sub) sub.textContent=`${HNEWS.from}~${HNEWS.to} · 아산 기사 ${HNEWS.total.toLocaleString()}건 중 출입기자 ${HNEWS.rows.length.toLocaleString()}건`;
 
-  const card=(l,v,h)=>`<div style="flex:1;min-width:120px;border:1px solid var(--border);border-radius:10px;padding:10px 12px">`+
+  const card=(l,v,h)=>`<div style="flex:1;min-width:130px;border:1px solid var(--border);border-radius:10px;padding:10px 12px">`+
     `<div style="font-size:11px;color:var(--text3)">${l}</div>`+
     `<div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div>`+
     (h?`<div style="font-size:10.5px;color:var(--text3);margin-top:1px">${h}</div>`:'')+`</div>`;
 
   box.innerHTML=
     `<div class="frow" style="margin-top:16px;gap:8px">`+
-      card('기자',rows.length+'명','이메일 '+mail+'명')+
-      card('매체',allMedia+'곳','매체당 평균 '+(rows.length/(allMedia||1)).toFixed(1)+'명')+
-      card('갈래',list.length+'개','시트 구분 '+new Set(rows.map(r=>r.cat+'|'+r.sub)).size+'개를 묶음')+
-      card('건강면 운영',pub+'곳','주간 고정 지면')+
+      card('아산 기사',HNEWS.total.toLocaleString()+'건',HNEWS.from+' ~ '+HNEWS.to)+
+      card('출입기자 기사',HNEWS.rows.length.toLocaleString()+'건',(HNEWS.rows.length/(HNEWS.total||1)*100).toFixed(1)+'%')+
+      card('기사 쓴 출입기자',wrote+'명','명단 '+rows.length+'명 중 '+(wrote/(rows.length||1)*100).toFixed(0)+'%')+
+      card('한 건도 없음',(rows.length-wrote)+'명','명단에는 있지만 기간 중 0건')+
     `</div>`+
     `<div style="height:${Math.max(220,list.length*30+40)}px;margin-top:18px"><canvas id="c-ct-dist"></canvas></div>`+
-    `<div style="overflow-x:auto;margin-top:14px"><table class="fixed" style="min-width:820px"><colgroup>`+
-    `<col style="width:120px"><col style="width:84px"><col style="width:74px"><col style="width:84px"><col></colgroup>`+
-    `<thead><tr><th>갈래</th><th>기자</th><th>비중</th><th>매체</th><th>시트 구분</th></tr></thead><tbody>`+
+    `<div style="overflow-x:auto;margin-top:14px"><table class="fixed" style="min-width:760px"><colgroup>`+
+    `<col style="width:120px"><col style="width:96px"><col style="width:104px"><col style="width:92px"><col style="width:96px"><col></colgroup>`+
+    `<thead><tr><th>갈래</th><th>명단</th><th>기사 쓴 기자</th><th>기사</th><th>기자당</th><th>쓴 비율</th></tr></thead><tbody>`+
     list.map(o=>`<tr><td style="font-weight:600">${esc(o.g)}</td>`+
-      `<td class="nowrap">${o.n}명</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${(o.n/total*100).toFixed(1)}%</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${o.media.size}곳</td>`+
-      `<td style="color:var(--text2);word-break:keep-all">`+
-        Object.keys(o.cats).map(c=>esc(c)+` <span style="color:var(--text3)">${o.cats[c]}</span>`).join(' · ')+
-      `</td></tr>`).join('')+
+      `<td class="nowrap" style="color:var(--text2)">${o.roster}명</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${o.wrote}명</td>`+
+      `<td class="nowrap" style="font-weight:600">${o.art}건</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${(o.art/(o.roster||1)).toFixed(1)}건</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${(o.wrote/(o.roster||1)*100).toFixed(0)}%</td></tr>`).join('')+
+    `</tbody></table></div>`+
+    `<div style="margin-top:22px;font-size:12.5px;font-weight:700;color:var(--text2)">많이 쓴 출입기자 <span style="font-weight:500;color:var(--text3)">${wrote}명 전체</span></div>`+
+    `<div style="overflow-x:auto;margin-top:6px"><table class="fixed" style="min-width:720px"><colgroup>`+
+    `<col style="width:52px"><col style="width:150px"><col style="width:190px"><col style="width:120px"><col style="width:84px"></colgroup>`+
+    `<thead><tr><th>#</th><th>기자</th><th>매체</th><th>갈래</th><th>기사</th></tr></thead><tbody>`+
+    top.map((x,i)=>`<tr><td style="color:var(--text3)">${i+1}</td>`+
+      `<td class="nowrap" style="font-weight:600">${esc(x.name)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${esc(x.media)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${esc(x.g)}</td>`+
+      `<td class="nowrap" style="font-weight:600">${x.n}건</td></tr>`).join('')+
     `</tbody></table></div>`+
     `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
-      `갈래는 시트의 구분을 사람이 묶은 표(<code>CT_GROUPS</code>)입니다. 자동 분류가 아니라 바꾸려면 그 표를 고치세요.<br>`+
-      `매체 수는 갈래마다 따로 세서 합이 ${allMedia}곳을 넘습니다 — 조선일보처럼 일간지·사건팀에 함께 든 매체가 있습니다.</div>`;
+      `「병원 뉴스 수집」의 <code>news.csv</code> 에서 병원그룹이 「${esc(HNEWS_GROUP)}」이고 <code>출입기자</code> 칸이 Y 인 기사만 셉니다.`+
+      ` 그 딱지는 저쪽이 같은 기자리스트 시트와 대조해 붙인 것입니다.<br>`+
+      `공동 바이라인은 적힌 기자 모두에게 한 건씩 돌아가므로, 기자별 합계가 기사 수보다 큽니다.`+
+      (unmatched?` · 명단에서 못 찾은 기사 ${unmatched}건`:'')+`<br>`+
+      `갈래는 <code>CT_GROUPS</code> 에 사람이 적어 둔 표입니다. 수집 기간(${HNEWS.from}~)보다 앞선 기사는 들어 있지 않습니다.</div>`;
 
   destroyChart('c-ct-dist');
   const tx=getComputedStyle(document.body).getPropertyValue('--text3').trim()||'#a79f95';
-  const gr='rgba(42,39,36,0.08)';
   new Chart(document.getElementById('c-ct-dist'),{type:'bar',
     data:{labels:list.map(o=>o.g),
-      datasets:[{data:list.map(o=>o.n),
+      datasets:[{data:list.map(o=>o.art),
         backgroundColor:list.map((o,i)=>i===0?'#b5603f':'#e2d9cc'),
         borderRadius:3,barPercentage:.72}]},
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
       plugins:{legend:{display:false},tooltip:{callbacks:{
-        label:c=>c.parsed.x+'명 · '+(c.parsed.x/total*100).toFixed(1)+'% · 매체 '+list[c.dataIndex].media.size+'곳'}}},
-      scales:{x:{grid:{color:gr},ticks:{color:tx,precision:0},beginAtZero:true},
+        label:c=>{ const o=list[c.dataIndex];
+          return o.art+'건 · 명단 '+o.roster+'명 중 '+o.wrote+'명이 씀'; }}}},
+      scales:{x:{grid:{color:'rgba(42,39,36,0.08)'},ticks:{color:tx,precision:0},beginAtZero:true},
               y:{grid:{display:false},ticks:{color:tx,font:{size:12}}}}}});
 }
 
