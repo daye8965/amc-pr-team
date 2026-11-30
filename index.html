@@ -1971,6 +1971,7 @@ let ctTab='list';      // list(기자 전체) · media(매체별) · desk(오피
 let ctCat='';          // 구분 필터. '구분|소분류' 꼴, 빈 값이면 전체
 let ctOpen={};         // 매체별 탭에서 펼쳐 둔 매체
 let ctG='';            // 기사 실적 탭에서 펼쳐 둔 갈래
+let ctYear='';         // 기사 실적 탭 연도 필터. 빈 값이면 전체
 
 function contactsUnlocked(){ return !!CONTACTS; }
 async function fetchContacts(pw){
@@ -2027,6 +2028,7 @@ function setCtTab(v){ ctTab=v; delete drawn['contacts']; show('contacts'); }
 function setCtCat(v){ ctCat=(ctCat===v?'':v); ctBody(); }
 function ctToggle(k){ ctOpen[k]=!ctOpen[k]; ctBody(); }
 function setCtG(g){ ctG=(ctG===g?'':g); ctBody(); }
+function setCtYear(y){ ctYear=y; ctBody(); }
 
 /** 구분 필터와 검색을 거친 기자 줄. 시트 순서 그대로 둡니다. */
 function ctRows(){
@@ -2316,19 +2318,28 @@ function newsReady(){
     const raw=ctCsv((await res.text()).replace(/^﻿/,''));
     const head=raw[0]||[], ix={}; head.forEach((h,i)=>ix[String(h).trim()]=i);
     if(ix['출입기자']===undefined||ix['기자명']===undefined) throw new Error('기사 파일에 기자명·출입기자 칸이 없습니다');
+    // 연도별로도 따로 세어 둡니다. 해가 바뀌면 2027 이 저절로 생깁니다 — 코드를 고칠 일이 없습니다.
     let total=0, min='', max='';
-    const rows=[];
+    const rows=[], totals={}, range={};
     for(let k=1;k<raw.length;k++){
       const r=raw[k];
       if(r[ix['병원그룹']]!==HNEWS_GROUP) continue;
       total++;
       const d=String(r[ix['날짜']]||'');
-      if(d){ if(!min||d<min) min=d; if(!max||d>max) max=d; }
+      if(d){
+        if(!min||d<min) min=d; if(!max||d>max) max=d;
+        const y=d.slice(0,4);
+        if(/^\d{4}$/.test(y)){
+          totals[y]=(totals[y]||0)+1;
+          const g=range[y]=range[y]||{from:d,to:d};
+          if(d<g.from) g.from=d; if(d>g.to) g.to=d;
+        }
+      }
       if(r[ix['출입기자']]!=='Y') continue;
       rows.push({d:d, media:String(r[ix['매체']]||'').trim(),
         names:String(r[ix['기자명']]||'').split(/\s*,\s*/).map(x=>x.replace(/\(.*$/,'').trim()).filter(Boolean)});
     }
-    HNEWS={total:total, rows:rows, from:min, to:max};
+    HNEWS={total:total, rows:rows, from:min, to:max, totals:totals, range:range};
     return true;
   })().catch(e=>{ newsErr=e.message||String(e); newsPromise=null; return false; });
   return newsPromise;
@@ -2349,12 +2360,19 @@ function ctDistBody(box){
     return;
   }
 
+  // 연도 칸. 고른 해가 자료에 없으면(지우고 다시 받은 경우) 전체로 돌립니다.
+  const years=Object.keys(HNEWS.totals).sort().reverse();
+  if(ctYear && years.indexOf(ctYear)<0) ctYear='';
+  const arts=ctYear?HNEWS.rows.filter(a=>a.d.slice(0,4)===ctYear):HNEWS.rows;
+  const total=ctYear?(HNEWS.totals[ctYear]||0):HNEWS.total;
+  const span=ctYear?(HNEWS.range[ctYear]||{from:'',to:''}):{from:HNEWS.from,to:HNEWS.to};
+
   // 기자명으로 명단에 붙입니다. 같은 이름이 여러 매체에 있으면 기사 매체와 맞는 쪽을 고릅니다.
   const byName={};
   rows.forEach(r=>{ const n=r.name.replace(/\(.*$/,'').trim(); (byName[n]=byName[n]||[]).push(r); });
   const who={}, gArt={}, gRep={};
   let unmatched=0;
-  HNEWS.rows.forEach((a,i)=>{
+  arts.forEach((a,i)=>{
     let any=false;
     a.names.forEach(n=>{
       const c=byName[n]; if(!c) return; any=true;
@@ -2381,7 +2399,8 @@ function ctDistBody(box){
   const wroteEx=top.filter(x=>x.g!==EX).length;
 
   const sub=document.getElementById('ct-sub');
-  if(sub) sub.textContent=`${HNEWS.from}~${HNEWS.to} · 아산 기사 ${HNEWS.total.toLocaleString()}건 중 출입기자 ${HNEWS.rows.length.toLocaleString()}건`;
+  if(sub) sub.textContent=`${ctYear?ctYear+'년':'전체'} · ${span.from}~${span.to} · `+
+    `아산 기사 ${total.toLocaleString()}건 중 출입기자 ${arts.length.toLocaleString()}건`;
 
   // 라벨에는 (외신 제외) 같은 꼬리표를 달 수 있어 태그를 그대로 둡니다. 값은 전부 코드가 만든 숫자입니다.
   const card=(l,v,h)=>`<div style="flex:1;min-width:130px;border:1px solid var(--border);border-radius:10px;padding:10px 12px">`+
@@ -2390,9 +2409,15 @@ function ctDistBody(box){
     (h?`<div style="font-size:10.5px;color:var(--text3);margin-top:1px">${h}</div>`:'')+`</div>`;
 
   box.innerHTML=
-    `<div class="frow" style="margin-top:16px;gap:8px">`+
-      card('아산 기사',HNEWS.total.toLocaleString()+'건',HNEWS.from+' ~ '+HNEWS.to)+
-      card('출입기자 기사',HNEWS.rows.length.toLocaleString()+'건',(HNEWS.rows.length/(HNEWS.total||1)*100).toFixed(1)+'%')+
+    `<div class="frow" style="margin-top:14px">`+
+      `<button class="fbtn${ctYear?'':' active'}" onclick="setCtYear('')">전체 `+
+        `<span style="opacity:.55">${HNEWS.total.toLocaleString()}</span></button>`+
+      years.map(y=>`<button class="fbtn${ctYear===y?' active':''}" data-y="${esc(y)}" onclick="setCtYear(this.dataset.y)">`+
+        `${esc(y)}년 <span style="opacity:.55">${HNEWS.totals[y].toLocaleString()}</span></button>`).join('')+
+    `</div>`+
+    `<div class="frow" style="margin-top:12px;gap:8px">`+
+      card('아산 기사',total.toLocaleString()+'건',span.from+' ~ '+span.to)+
+      card('출입기자 기사',arts.length.toLocaleString()+'건',(arts.length/(total||1)*100).toFixed(1)+'%')+
       card('기사 쓴 출입기자 <span style="font-weight:400">(외신 제외)</span>',wroteEx+'명',
            '명단 '+rosterEx+'명 중 '+(wroteEx/(rosterEx||1)*100).toFixed(0)+'%')+
       card('한 건도 없음 <span style="font-weight:400">(외신 제외)</span>',(rosterEx-wroteEx)+'명',
@@ -2424,10 +2449,11 @@ function ctDistBody(box){
     `</tbody></table></div>`+
     `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
       `「병원 뉴스 수집」의 <code>news.csv</code> 에서 병원그룹이 「${esc(HNEWS_GROUP)}」이고 <code>출입기자</code> 칸이 Y 인 기사만 셉니다.`+
+      (ctYear?` 지금은 <b>${esc(ctYear)}년</b> 기사만 보고 있습니다.`:'')+
       ` 그 딱지는 저쪽이 같은 기자리스트 시트와 대조해 붙인 것입니다.<br>`+
       `공동 바이라인은 적힌 기자 모두에게 한 건씩 돌아가므로, 기자별 합계가 기사 수보다 큽니다.`+
       (unmatched?` · 명단에서 못 찾은 기사 ${unmatched}건`:'')+`<br>`+
-      `갈래는 <code>CT_GROUPS</code> 에 사람이 적어 둔 표입니다. 수집 기간(${HNEWS.from}~)보다 앞선 기사는 들어 있지 않습니다.</div>`;
+      `갈래는 <code>CT_GROUPS</code> 에 사람이 적어 둔 표입니다. 수집은 ${HNEWS.from} 부터라 그 앞 기사는 들어 있지 않습니다.</div>`;
 
   destroyChart('c-ct-dist');
   const tx=getComputedStyle(document.body).getPropertyValue('--text3').trim()||'#a79f95';
