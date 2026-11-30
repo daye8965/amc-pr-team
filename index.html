@@ -2409,9 +2409,9 @@ function ctDistBody(box){
       `<td class="nowrap" style="color:var(--text2)">${o.wrote}명</td>`+
       `<td class="nowrap" style="font-weight:600">${o.art}건</td>`+
       `<td class="nowrap" style="color:var(--text2)">${(o.art/(o.roster||1)).toFixed(1)}건</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${(o.wrote/(o.roster||1)*100).toFixed(0)}%</td></tr>`).join('')+
+      `<td class="nowrap" style="color:var(--text2)">${(o.wrote/(o.roster||1)*100).toFixed(0)}%</td></tr>`+
+      (ctG===o.g?`<tr><td colspan="6" style="padding:0">${ctGroupDetail(rows,who)}</td></tr>`:'')).join('')+
     `</tbody></table></div>`+
-    ctGroupDetail(rows,who)+
     `<div style="margin-top:22px;font-size:12.5px;font-weight:700;color:var(--text2)">많이 쓴 출입기자 <span style="font-weight:500;color:var(--text3)">${wrote}명 전체</span></div>`+
     `<div style="overflow-x:auto;margin-top:6px"><table class="fixed" style="min-width:720px"><colgroup>`+
     `<col style="width:52px"><col style="width:150px"><col style="width:230px"><col style="width:120px"><col></colgroup>`+
@@ -2455,7 +2455,7 @@ function ctGroupDetail(rows,who){
   const sorted=mine.map((r,i)=>({r:r,n:n(r),i:i})).sort((a,b)=>b.n-a.n||a.i-b.i);
   const wrote=sorted.filter(x=>x.n).length;
   const art=sorted.reduce((t,x)=>t+x.n,0);
-  return `<div style="margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:12px 14px">`+
+  return `<div style="margin:2px 0 10px;border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--bg)">`+
     `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">`+
       `<span style="font-size:12.5px;font-weight:700">${esc(ctG)} 세부내역</span>`+
       `<span style="font-size:11px;color:var(--text3)">명단 ${mine.length}명 · 쓴 기자 ${wrote}명 · 합계 ${art}건(공동 바이라인 중복)</span>`+
