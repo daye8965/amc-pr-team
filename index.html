@@ -2095,13 +2095,13 @@ function ctBody(){
       html+='<tr>'+
         `<td>${esc(r.media)}</td>`+
         `<td style="color:var(--text2)">${esc(r.dept)}</td>`+
-        `<td style="font-weight:600">${esc(r.name)}</td>`+
+        `<td class="nowrap" style="font-weight:600">${esc(r.name)}</td>`+
         `<td class="nowrap" style="color:var(--text2)">${esc(r.phone)}</td>`+
         `<td style="word-break:break-all">${ctMail(r.mail)}</td></tr>`;
     });
     box.innerHTML=
-      `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:820px"><colgroup>`+
-      `<col style="width:140px"><col style="width:190px"><col style="width:92px"><col style="width:126px"><col></colgroup>`+
+      `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:956px"><colgroup>`+
+      `<col style="width:150px"><col style="width:170px"><col style="width:212px"><col style="width:126px"><col></colgroup>`+
       `<thead><tr><th>매체</th><th>부서</th><th>기자</th><th>휴대폰</th><th>이메일</th></tr></thead>`+
       `<tbody>${html}</tbody></table>`+
       (rows.length?'':'<div class="empty">조건에 맞는 기자가 없습니다</div>')+
@@ -2129,11 +2129,11 @@ function ctBody(){
         `<span style="margin-left:auto;font-size:12px;color:var(--text3)">기자 ${g.rows.length}${deskN?` · 데스크 ${deskN}`:''}</span>`+
       `</div>`+
       (open?
-        `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:660px"><colgroup>`+
-        `<col style="width:190px"><col style="width:92px"><col style="width:126px"><col></colgroup>`+
+        `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:786px"><colgroup>`+
+        `<col style="width:170px"><col style="width:212px"><col style="width:126px"><col></colgroup>`+
         `<thead><tr><th>부서</th><th>기자</th><th>휴대폰</th><th>이메일</th></tr></thead><tbody>`+
         g.rows.map(r=>`<tr><td style="color:var(--text2)">${esc(r.dept)}</td>`+
-          `<td style="font-weight:600">${esc(r.name)}</td>`+
+          `<td class="nowrap" style="font-weight:600">${esc(r.name)}</td>`+
           `<td class="nowrap" style="color:var(--text2)">${esc(r.phone)}</td>`+
           `<td style="word-break:break-all">${ctMail(r.mail)}</td></tr>`).join('')+
         `</tbody></table></div>`+
