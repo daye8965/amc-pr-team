@@ -368,6 +368,7 @@ footer{text-align:center;padding:1.5rem;font-size:11px;color:var(--text3);border
 <section class="sec" id="sec-newsweek"></section>
 <section class="sec" id="sec-events"></section>
 <section class="sec" id="sec-paper"></section>
+<section class="sec" id="sec-intake"></section>
 
 <!-- ⑦ 참조 자료 — 리스트마다 한 탭씩. 속은 JS 가 채웁니다. -->
 <section class="sec" id="sec-boards"></section>
@@ -608,7 +609,8 @@ const TABS=[
   {id:'help',     group:'자료',      name:'도움말자료',  icon:'🗓️', crumb:'연도별 기획 캘린더',           draw:()=>drawHelp()},
   {id:'events',   group:'자료',      name:'원내 행사 모아보기', icon:'📅', crumb:'원내 행사 일정을 모아 봅니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('events')},
   {id:'unit',     group:'현황',      name:'언론유닛 전체 실적', icon:'📊', crumb:'언론유닛 홍보 실적 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('unit')},
-  {id:'paper',    group:'현황',      name:'병원보 업무 분석', icon:'🗞️', crumb:'병원보 업무 분석 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('paper')}
+  {id:'paper',    group:'현황',      name:'병원보 업무 분석', icon:'🗞️', crumb:'병원보 업무 분석 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('paper')},
+  {id:'intake',   group:'현황',      name:'동정 행사 접수내역', icon:'📥', crumb:'원내 행사 접수내역 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('intake')}
 ];
 const drawn={};
 
@@ -1465,8 +1467,10 @@ const EMBEDS={
   radar:{title:'연구성과 레이더', url:'https://daye8965.github.io/amc-research-radar/'},
   unit:{title:'언론유닛 전체 실적', url:'https://daye8965.github.io/amc-pr-unit/'},
   paper:{title:'병원보 업무 분석', url:'https://daye8965.github.io/amc-hospital-paper/'},
-  // 아래 둘은 다른 계정에서 운영합니다. 주소가 바뀌면 여기만 고치면 됩니다.
+  // 아래 셋은 다른 계정에서 운영합니다. 주소가 바뀌면 여기만 고치면 됩니다.
+  // events 와 intake 는 같은 저장소의 다른 페이지입니다(접수내역은 /intake/ 하위).
   events:{title:'원내 행사 모아보기', url:'https://kms100493-cloud.github.io/asan-event-tracker/'},
+  intake:{title:'동정 행사 접수내역', url:'https://kms100493-cloud.github.io/asan-event-tracker/intake/'},
   newsweek:{title:'뉴스위크', url:'https://asanprmembers-debug.github.io/newsweek-dashboard/'}
 };
 /** 메뉴 옆 ↗. 커튼이 쳐져 있으면 주소를 내주지 않고 비번 화면으로 보냅니다. */
