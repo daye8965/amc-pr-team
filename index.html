@@ -2741,26 +2741,111 @@ function drawRefDoctors(){
   if(q){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); }
 }
 
-/* ── PDF ── */
+/* ── PDF ──
+   A4 **세로**로 저장합니다. 가로로 두면 세로로 긴 탭이 높이에 맞춰 줄어들어 가운데 손바닥만 하게
+   박히고 좌우가 통째로 비었습니다(2026-12-01). 지금은 폭을 꽉 채우고, 넘치면 장을 넘깁니다. */
+const PDF_M=8, PDF_TOP=15, PDF_BOT=10;   // mm · 좌우 여백 / 머리띠 아래 본문 시작 / 아래 여백
+const PDF_SCALE=2;                       // html2canvas 배율. 캔버스 y = CSS px × 이 값
+
+/* 장을 넘길 자리. 카드 아래 테두리만 고르고, 그 자리를 다른 카드가 가로지르면(2단 배치에서
+   옆 카드가 더 길 때) 버립니다. 그래서 카드 한가운데가 잘리지 않습니다.
+   ※ 반드시 html2canvas 의 `onclone` 안에서 재야 합니다. 본문은 지금 창 너비로, 캡처는 1400px 로
+     그려서 줄바꿈이 달라지고, 살아 있는 화면에서 잰 높이는 캡처와 어긋납니다. */
+function pdfCuts(el){
+  const o=el.getBoundingClientRect().top, box=[];
+  el.querySelectorAll('.card').forEach(c=>{
+    const r=c.getBoundingClientRect();
+    if(r.height>40) box.push([r.top-o, r.bottom-o]);
+  });
+  const rows=[];
+  el.querySelectorAll('tbody tr').forEach(t=>{
+    const r=t.getBoundingClientRect();
+    if(r.height) rows.push(r.bottom-o);
+  });
+  return {
+    cards: box.map(b=>b[1]+12)                                 // 카드 사이 1.5rem 여백 한가운데
+              .filter(y=>!box.some(b=>b[0]<y&&b[1]>y))
+              .sort((a,b)=>a-b),
+    rows: rows.sort((a,b)=>a-b)                                // 표는 카드가 한 장보다 길 때 줄 사이에서 끊습니다
+  };
+}
+
+/* 머리띠. jsPDF 기본 글꼴(helvetica)에 한글 글자가 없어 `pdf.text()` 로 적으면 탭 이름이 깨집니다.
+   그래서 글자가 아니라 캔버스에 그려서 그림으로 넣습니다. */
+function pdfBand(title,right,wmm){
+  const px=Math.round(wmm*8), h=96;
+  const c=document.createElement('canvas'); c.width=px; c.height=h;
+  const x=c.getContext('2d');
+  x.fillStyle='#0f1729'; x.fillRect(0,0,px,h);
+  x.fillStyle='#ffffff'; x.textBaseline='middle';
+  x.font='bold 34px "Noto Sans KR",-apple-system,"Segoe UI",sans-serif';
+  x.fillText(title,PDF_M*8,h/2+1);
+  x.font='500 30px "Noto Sans KR",-apple-system,"Segoe UI",sans-serif'; x.textAlign='right';
+  x.fillText(right,px-PDF_M*8,h/2+1);
+  return c.toDataURL('image/png');
+}
+
+function pdfSlice(src,y0,y1){
+  const t=document.createElement('canvas');
+  t.width=src.width; t.height=y1-y0;
+  const g=t.getContext('2d');
+  g.fillStyle='#faf8f4'; g.fillRect(0,0,t.width,t.height);
+  g.drawImage(src,0,-y0);
+  return t.toDataURL('image/png');
+}
+
 async function startPdf(){
   const id=currentTab();
   const tab=TABS.find(t=>t.id===id);
   const btn=document.getElementById('pdf-btn');
   const old=btn.textContent; btn.textContent='생성 중...'; btn.disabled=true;
   try{
-    const canvas=await html2canvas(document.getElementById('sec-'+id),{scale:2,useCORS:true,backgroundColor:'#faf8f4',logging:false,windowWidth:1400});
+    const sec=document.getElementById('sec-'+id);
+    let cuts={cards:[],rows:[]};
+    const canvas=await html2canvas(sec,{scale:PDF_SCALE,useCORS:true,backgroundColor:'#faf8f4',
+      logging:false,windowWidth:1400,onclone:(doc,el)=>{
+        const c=pdfCuts(el); cuts={cards:c.cards.map(y=>y*PDF_SCALE), rows:c.rows.map(y=>y*PDF_SCALE)};
+      }});
     const {jsPDF}=window.jspdf;
-    const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     const W=pdf.internal.pageSize.getWidth(), H=pdf.internal.pageSize.getHeight();
-    pdf.setFillColor(15,23,41); pdf.rect(0,0,W,12,'F');
-    pdf.setTextColor(255,255,255); pdf.setFontSize(9); pdf.setFont('helvetica','bold');
-    pdf.text('AMC PR Team Dashboard  |  '+tab.name,8,8);
-    pdf.text(new Date().toISOString().slice(0,10),W-8,8,{align:'right'});
-    const maxW=W-16, maxH=H-20;
-    let iw=maxW, ih=(canvas.height/canvas.width)*iw;
-    if(ih>maxH){ ih=maxH; iw=(canvas.width/canvas.height)*ih; }
-    pdf.addImage(canvas.toDataURL('image/png'),'PNG',(W-iw)/2,14,iw,ih,'','FAST');
-    pdf.save('홍보팀_업무_'+tab.name+'_'+new Date().toISOString().slice(0,10)+'.pdf');
+    const cw=W-PDF_M*2, ch=H-PDF_TOP-PDF_BOT;   // 본문 폭·높이(mm)
+    const k=canvas.width/cw;                    // 캔버스 px ÷ mm
+    const tall=canvas.height/k;                 // 폭을 꽉 채웠을 때 필요한 높이(mm)
+    const date=new Date().toISOString().slice(0,10);
+    const band=pdfBand('AMC PR Team Dashboard  |  '+tab.name,date,W);
+
+    /* 한 장을 조금 넘는 정도(18%)면 장을 쪼개지 말고 살짝 줄여 한 장에 넣습니다.
+       거의 빈 둘째 장이 따라붙는 게 더 보기 나쁩니다. */
+    const pages=[];
+    if(tall<=ch*1.18){ pages.push([0,canvas.height]); }
+    else{
+      const slice=Math.floor(ch*k);
+      for(let y=0;y<canvas.height;){
+        let end=Math.min(y+slice,canvas.height);
+        if(end<canvas.height){
+          /* 카드 경계가 충분히 아래면 거기서, 아니면 표의 줄 사이에서 끊습니다.
+             어느 쪽도 없으면 그냥 잘라야 하니 눈금 위치를 그대로 둡니다. */
+          const cut=cuts.cards.filter(c=>c>y+slice*0.55&&c<=end).pop()
+                 ?? cuts.rows.filter(c=>c>y+slice*0.45&&c<=end).pop();
+          if(cut) end=cut;
+        }
+        pages.push([y,end]); y=end;
+      }
+    }
+
+    pages.forEach(([y0,y1],i)=>{
+      if(i) pdf.addPage();
+      pdf.addImage(band,'PNG',0,0,W,12,'','FAST');
+      let iw=cw, ih=(y1-y0)/k;
+      if(ih>ch){ iw=cw*(ch/ih); ih=ch; }        // 한 장에 욱여넣는 경우에만 줄어듭니다
+      pdf.addImage(pdfSlice(canvas,y0,y1),'PNG',(W-iw)/2,PDF_TOP,iw,ih,'','FAST');
+      if(pages.length>1){
+        pdf.setTextColor(150,145,138); pdf.setFontSize(8); pdf.setFont('helvetica','normal');
+        pdf.text((i+1)+' / '+pages.length,W/2,H-4,{align:'center'});
+      }
+    });
+    pdf.save('홍보팀_업무_'+tab.name+'_'+date+'.pdf');
   }catch(e){ alert('PDF 생성 오류: '+e.message); console.error(e); }
   finally{ btn.textContent=old; btn.disabled=false; }
 }
