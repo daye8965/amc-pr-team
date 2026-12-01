@@ -2679,32 +2679,61 @@ function tvTabBar(){
       `onclick="setTvTab(this.dataset.v)">${l}</button>`).join('')+`</div>`;
 }
 
+/* 시트는 **의료진 한 명당 한 줄**이라 한 편이 여러 줄로 쪼개져 있습니다
+   (「간암」 2021-09-10 은 5줄, 「15주년 특집(간질환)」은 3줄). 같은 날짜면 한 편입니다.
+   그래서 연도+일자로 묶어 **편**을 만들고, 분석은 모두 편 단위로 합니다.
+   한 편에 과와 의료진이 여럿 붙고, 주제도 둘 이상인 특집이 있습니다(2019-03-22 혈관 5개 시술). */
+function tvShows(){
+  const map=new Map();
+  tvRows().forEach(r=>{
+    const k=r.y+'|'+r.day;
+    let s=map.get(k);
+    if(!s){ s={y:r.y,day:r.day,topics:[],depts:[],docs:[],rows:[]}; map.set(k,s); }
+    s.rows.push(r);
+    if(r.topic&&!s.topics.includes(r.topic)) s.topics.push(r.topic);
+    r.depts.forEach(d=>{ if(!s.depts.includes(d)) s.depts.push(d); });
+    r.docs.forEach(n=>{ if(!s.docs.includes(n)) s.docs.push(n); });
+  });
+  return [...map.values()];
+}
+/* 그 편에서 이 진료과로 나온 의료진. 한 편에 같은 과 교수가 둘 나오는 일이 있습니다. */
+function tvShowDocs(s,d){
+  const out=[];
+  s.rows.forEach(r=>{ if(r.depts.includes(d)) r.docs.forEach(n=>{ if(!out.includes(n)) out.push(n); }); });
+  return out;
+}
+
 function drawTvDept(){
   const sec=document.getElementById('sec-ref-tv'), tab=TABS.find(x=>x.id==='ref-tv');
-  const all=tvRows();
-  const years=[...new Set(all.map(r=>r.y))].sort();
+  const shows=tvShows(), lines=tvRows().length;
+  const years=[...new Set(shows.map(s=>s.y))].sort();
   const last=+(years[years.length-1]||new Date().getFullYear());
-  const span=all.filter(r=>!tvSpan||+r.y>last-(+tvSpan));
-  span.forEach(r=>{ r._t=tvSubOfTopic(r.topic,r.depts); });
+  const span=shows.filter(s=>!tvSpan||+s.y>last-(+tvSpan));
+  span.forEach(s=>{ s._t=tvSubOfTopic(s.topics.join(' '),s.depts); });
 
-  /* 셈은 모두 (줄 × 진료과) 짝 단위입니다. 진료과가 둘 적힌 줄은 양쪽에 한 건씩 들어가고,
-     그래서 짝의 수가 출연 건수보다 큽니다. 진료과 기준이면 소병원은 그 진료과가 정하고,
-     주제 기준이면 줄 하나가 정해 그 줄의 진료과가 모두 같은 소병원으로 갑니다. */
+  /* 소병원은 한 편에 하나가 아닐 수 있습니다.
+     주제 기준이면 편 하나가 주제 하나를 가지니 한 소병원에만 들어갑니다(합 = 편 수).
+     진료과 기준이면 「간암」 편처럼 암병원 과와 본원 과가 같이 나온 편이 양쪽에 한 번씩 들어갑니다. */
+  const subsOf=s=>tvBasis==='topic'?[s._t]:[...new Set(s.depts.map(tvSubOfDept))];
+  const subN={}; TV_SUBS.forEach(x=>{ subN[x]=0; });
+  let subTotal=0;
+  span.forEach(s=>subsOf(s).forEach(x=>{ subN[x]++; subTotal++; }));
+
+  /* (편 × 진료과) 짝. 같은 편에 같은 과가 두 줄이어도 한 번만 셉니다. */
   const pairs=[];
-  span.forEach(r=>r.depts.forEach(d=>pairs.push({r:r,d:d,s:tvBasis==='topic'?r._t:tvSubOfDept(d)})));
-  const subN={}; TV_SUBS.forEach(s=>{ subN[s]=0; });
-  pairs.forEach(x=>{ subN[x.s]++; });
-  const shown=tvSub?pairs.filter(x=>x.s===tvSub):pairs;
+  span.forEach(s=>s.depts.forEach(d=>pairs.push({s:s,d:d,sub:tvBasis==='topic'?s._t:tvSubOfDept(d)})));
+  const shown=tvSub?pairs.filter(x=>x.sub===tvSub):pairs;
+  const showsShown=tvSub?span.filter(s=>subsOf(s).includes(tvSub)):span;
 
   const D={};
   shown.forEach(x=>{
     const o=D[x.d]||(D[x.d]={d:x.d,n:0,docs:new Set(),subs:{},items:[]});
-    o.n++; o.items.push(x); x.r.docs.forEach(n=>o.docs.add(n));
-    o.subs[x.s]=(o.subs[x.s]||0)+1;
+    o.n++; o.items.push(x);
+    tvShowDocs(x.s,x.d).forEach(n=>o.docs.add(n));
+    o.subs[x.sub]=(o.subs[x.sub]||0)+1;
   });
   const list=Object.values(D).sort((a,b)=>b.n-a.n||a.d.localeCompare(b.d,'ko'));
-  const uniq=new Set(shown.map(x=>x.r)).size;
-  const docs=new Set(); shown.forEach(x=>x.r.docs.forEach(n=>docs.add(n)));
+  const docs=new Set(); showsShown.forEach(s=>s.docs.forEach(n=>docs.add(n)));
 
   const subLabel=o=>Object.entries(o.subs).sort((a,b)=>b[1]-a[1])
     .map(([s,n])=>Object.keys(o.subs).length>1?`${s} ${n}`:s).join(' · ');
@@ -2716,8 +2745,8 @@ function drawTvDept(){
   sec.innerHTML=
     `<div class="card">`+
       `<div><div class="ctitle">${esc(tab.name)}</div>`+
-      `<div class="csub" style="margin-bottom:0">시트 「${esc(tab.sheet)}」 ${all.length}건 · ${esc(spanLabel)}`+
-        ` · 진료과 ${list.length}곳 · 의료진 ${docs.size}명</div></div>`+
+      `<div class="csub" style="margin-bottom:0">시트 「${esc(tab.sheet)}」 ${lines}줄 = <b>${shows.length}편</b>`+
+        ` · ${esc(spanLabel)} · 진료과 ${list.length}곳 · 의료진 ${docs.size}명</div></div>`+
       tvTabBar()+
       `<div class="frow" style="margin-top:14px;align-items:center">`+
         `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">소병원 기준</span>`+
@@ -2730,33 +2759,36 @@ function drawTvDept(){
         `<button class="fbtn${tvSpan==='5'?' active':''}" onclick="setTvSpan('5')">최근 5년</button>`+
       `</div>`+
       `<div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">`+
+        `<b style="color:var(--text2)">같은 날짜는 한 편으로 셉니다.</b> 시트는 의료진 한 명마다 한 줄이라 `+
+        `「간암」 편은 5줄, 「15주년 특집(간질환)」은 3줄로 들어가 있습니다.<br>`+
         (tvBasis==='dept'
-          ? `진료과를 소병원에 붙박이로 배정했습니다. 소화기내과는 위암 편이든 변비 편이든 늘 같은 자리로 갑니다.`
-          : `「내용」 칸의 방송 주제로 한 건씩 갈랐습니다. 소화기내과 위암 편은 암병원, 변비 편은 본원으로 갑니다.`)+
+          ? `진료과를 소병원에 붙박이로 배정했습니다. 소화기내과는 위암 편이든 변비 편이든 늘 같은 자리로 갑니다. 한 편에 여러 과가 나오면 그 편이 양쪽 소병원에 한 번씩 들어갑니다.`
+          : `「내용」 칸의 방송 주제로 한 편씩 갈랐습니다. 소화기내과 위암 편은 암병원, 변비 편은 본원으로 갑니다. 한 편은 한 소병원에만 들어갑니다.`)+
       `</div>`+
     `</div>`+
 
     `<div class="mrow">`+
-      `<div class="mc b"><div class="mlabel">출연</div><div class="mval">${uniq}<span class="munit">건</span></div>`+
-        `<div class="msub">${tvSub?`${esc(tvSub)} · 전체 ${span.length}건 중`:esc(spanLabel)}</div></div>`+
+      `<div class="mc b"><div class="mlabel">방송</div><div class="mval">${showsShown.length}<span class="munit">편</span></div>`+
+        `<div class="msub">${tvSub?`${esc(tvSub)} · 전체 ${span.length}편 중`:esc(spanLabel)}</div></div>`+
       `<div class="mc g"><div class="mlabel">진료과</div><div class="mval">${list.length}<span class="munit">곳</span></div>`+
-        `<div class="msub">가장 많은 곳 ${esc(list.length?list[0].d:'-')} ${list.length?list[0].n:0}건</div></div>`+
+        `<div class="msub">가장 많은 곳 ${esc(list.length?list[0].d:'-')} ${list.length?list[0].n:0}편</div></div>`+
       `<div class="mc a"><div class="mlabel">의료진</div><div class="mval">${docs.size}<span class="munit">명</span></div>`+
-        `<div class="msub">한 명이 여러 번 나온 건 한 명으로</div></div>`+
-      `<div class="mc p"><div class="mlabel">소병원 몫</div><div class="mval">${pairs.length?Math.round(inSub/pairs.length*100):0}<span class="munit">%</span></div>`+
-        `<div class="msub">암·심장·어린이 ${inSub}건 / ${pairs.length}건</div></div>`+
+        `<div class="msub">한 편에 평균 ${showsShown.length?(showsShown.reduce((n,s)=>n+s.docs.length,0)/showsShown.length).toFixed(1):0}명</div></div>`+
+      `<div class="mc p"><div class="mlabel">소병원 몫</div><div class="mval">${subTotal?Math.round(inSub/subTotal*100):0}<span class="munit">%</span></div>`+
+        `<div class="msub">암·심장·어린이 ${inSub} / ${subTotal}</div></div>`+
     `</div>`+
 
     `<div class="card">`+
       `<div class="ctitle">소병원 분포</div>`+
-      `<div class="csub">칸을 누르면 그 소병원 것만 아래 표에 남습니다${tvSub?' · 다시 누르면 전체로 돌아옵니다':''}</div>`+
+      `<div class="csub">${tvBasis==='topic'?`편 ${span.length}개를 주제에 따라 한 곳씩`:`한 편이 여러 소병원에 걸치면 양쪽에 한 번씩 (합 ${subTotal})`}`+
+        ` · 칸을 누르면 그 소병원 것만 아래 표에 남습니다${tvSub?' · 다시 누르면 전체로':''}</div>`+
       `<div class="mrow" style="margin-bottom:0">`+
         TV_SUBS.map(s=>{
-          const n=subN[s], p=pairs.length?Math.round(n/pairs.length*100):0;
+          const n=subN[s], p=subTotal?Math.round(n/subTotal*100):0;
           return `<button class="tvsub${tvSub===s?' on':''}" data-s="${esc(s)}" onclick="setTvSub(this.dataset.s)">`+
             `<span class="tvsub-n"><span class="tvdot" style="background:${TV_COLOR[s]}"></span>`+
             `${esc(s==='그 외'?'그 외 (본원)':s)}</span>`+
-            `<span class="tvsub-v">${n}<span class="munit">건</span></span>`+
+            `<span class="tvsub-v">${n}<span class="munit">편</span></span>`+
             `<span class="tvbar"><i style="width:${p}%;background:${TV_COLOR[s]}"></i></span>`+
             `<span class="msub">${p}%</span></button>`;
         }).join('')+
@@ -2764,7 +2796,7 @@ function drawTvDept(){
     `</div>`+
 
     `<div class="g2">`+
-      `<div class="card"><div class="ctitle">진료과별 출연</div>`+
+      `<div class="card"><div class="ctitle">진료과별 출연 편수</div>`+
         `<div class="csub">${top.length}곳${list.length>top.length?` · 전체 ${list.length}곳 중 상위`:''} · 막대를 누르면 세부내역이 펴집니다</div>`+
         `<div style="height:${Math.max(240,top.length*28+40)}px"><canvas id="c-tv-dept"></canvas></div></div>`+
       `<div class="card"><div class="ctitle">연도별 소병원 분포</div>`+
@@ -2774,23 +2806,24 @@ function drawTvDept(){
 
     `<div class="card">`+
       `<div class="ctitle">진료과 ${list.length}곳</div>`+
-      `<div class="csub">줄을 누르면 그 진료과의 출연 내역이 바로 아래에 펴집니다`+
+      `<div class="csub">줄을 누르면 그 진료과가 나온 편이 바로 아래에 펴집니다 · `+
+        `한 편에 여러 과가 나오므로 등장률을 다 더하면 100%를 넘습니다`+
         (tvSub?` · 지금은 <b>${esc(tvSub)}</b> 것만 보고 있습니다`:'')+`</div>`+
       `<div style="overflow-x:auto"><table class="fixed" style="min-width:720px"><colgroup>`+
         `<col style="width:180px"><col style="width:200px"><col style="width:76px"><col style="width:84px">`+
         `<col style="width:76px"><col></colgroup>`+
-        `<thead><tr><th>진료과</th><th>소병원</th><th>출연</th><th>비중</th><th>의료진</th><th>최근 출연</th></tr></thead><tbody>`+
+        `<thead><tr><th>진료과</th><th>소병원</th><th>출연</th><th>등장률</th><th>의료진</th><th>최근 출연</th></tr></thead><tbody>`+
         list.map(o=>{
-          const x0=o.items.slice().sort((a,b)=>tvWhen(b.r)-tvWhen(a.r))[0];
+          const x0=o.items.slice().sort((a,b)=>tvWhen(b.s)-tvWhen(a.s))[0];
           return `<tr data-d="${esc(o.d)}" onclick="setTvOpen(this.dataset.d)" style="cursor:pointer`+
             (tvOpen===o.d?';background:var(--surface2)':'')+`">`+
             `<td style="font-weight:600">${tvOpen===o.d?'▾':'▸'} ${esc(o.d)}</td>`+
             `<td class="nowrap" style="color:var(--text2)">`+
               `<span class="tvdot" style="background:${TV_COLOR[main(o)]}"></span>${esc(subLabel(o))}</td>`+
-            `<td class="nowrap" style="font-weight:600">${o.n}건</td>`+
-            `<td class="nowrap" style="color:var(--text2)">${shown.length?(o.n/shown.length*100).toFixed(1):0}%</td>`+
+            `<td class="nowrap" style="font-weight:600">${o.n}편</td>`+
+            `<td class="nowrap" style="color:var(--text2)">${showsShown.length?(o.n/showsShown.length*100).toFixed(1):0}%</td>`+
             `<td class="nowrap" style="color:var(--text2)">${o.docs.size}명</td>`+
-            `<td class="nowrap" style="color:var(--text2)">${esc(x0?x0.r.y+'. '+x0.r.day:'-')}</td></tr>`+
+            `<td class="nowrap" style="color:var(--text2)">${esc(x0?x0.s.y+'. '+x0.s.day:'-')}</td></tr>`+
             (tvOpen===o.d?`<tr><td colspan="6" style="padding:0">${tvDeptDetail(o)}</td></tr>`:'');
         }).join('')+
       `</tbody></table></div>`+
@@ -2798,44 +2831,45 @@ function drawTvDept(){
     `</div>`+
 
     `<div class="card">`+
-      `<div class="ctitle">분류 기준</div>`+
+      `<div class="ctitle">세는 방법</div>`+
       `<div style="font-size:12px;color:var(--text2);line-height:1.8;margin-top:8px">`+
+        `<b>한 편 = 같은 날짜</b>. 시트 ${lines}줄이 ${shows.length}편입니다. 한 편에 과와 의료진이 여럿 붙습니다.<br>`+
         `<b>진료과 기준</b> — 암병원은 암 전담과(종양내과·혈액내과·방사선종양학과)에 더해 `+
           `암 수술을 주로 하는 과(위장관외과·대장항문외과·간담도췌외과·유방외과·내분비외과·비뇨의학과)까지 넣었습니다. `+
-          `심장병원은 심장내과·심장혈관흉부외과·혈관외과, 어린이병원은 이름이 「소아」로 시작하는 과입니다. `+
-          `나머지는 모두 그 외(본원)입니다.<br>`+
+          `심장병원은 심장내과·심장혈관흉부외과·혈관외과, 어린이병원은 이름이 「소아」로 시작하는 과입니다. 나머지는 그 외(본원).<br>`+
         `<b>방송 주제 기준</b> — 「내용」 칸을 보고 소아·선천성 → 어린이병원, 암·종양 → 암병원(양성종양은 뺌), `+
-          `심장·부정맥·스텐트 등 → 심장병원 순으로 가릅니다.<br>`+
+          `심장·부정맥·스텐트 등 → 심장병원 순으로 가릅니다. 주제가 둘 이상인 특집은 적힌 주제를 다 이어 붙여 봅니다.<br>`+
         `고칠 곳은 <code>TV_SUB</code>(진료과 → 소병원) 한 군데입니다. 거기만 고치면 분포·차트·표가 같이 바뀝니다.`+
       `</div>`+
       `<div style="margin-top:12px;font-size:11px;color:var(--text3);line-height:1.7">`+
-        `진료과가 둘 적힌 줄은 양쪽에 한 건씩 들어갑니다. 그래서 진료과 합계(${pairs.length}건)가 출연 건수(${span.length}건)보다 큽니다.<br>`+
-        `시트에 같은 과가 달리 적힌 칸(흉부외과/심장혈관흉부외과, 혈약내과, 간이식외과, 일반외과 등)은 `+
+        `시트에 같은 과가 달리 적힌 칸(흉부외과/심장혈관흉부외과, 혈약내과, 간이식외과, 일반외과, 상부위장관외과, 「특집」)은 `+
         `<code>TV_DEPT_FIX</code> 로 모아서 셉니다. <b>제대로 고치려면 시트의 진료과 칸을 고치세요.</b>`+
       `</div>`+
     `</div>`;
 
-  tvCharts(top,main,pairs,years,last);
+  tvCharts(top,main,span,subsOf,years,last);
 }
 
-/** 진료과 한 줄을 눌렀을 때 그 아래 펴지는 출연 내역. */
+/** 진료과 한 줄을 눌렀을 때 그 아래 펴지는 출연 편 목록. */
 function tvDeptDetail(o){
-  const its=o.items.slice().sort((a,b)=>tvWhen(b.r)-tvWhen(a.r));
+  const its=o.items.slice().sort((a,b)=>tvWhen(b.s)-tvWhen(a.s));
   return `<div style="margin:2px 0 10px;border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--bg)">`+
-    `<div style="font-size:12.5px;font-weight:700;margin-bottom:8px">${esc(o.d)} ${its.length}건`+
+    `<div style="font-size:12.5px;font-weight:700;margin-bottom:8px">${esc(o.d)} ${its.length}편`+
       `<span style="font-weight:500;color:var(--text3)"> · 의료진 ${o.docs.size}명</span></div>`+
     `<table class="fixed" style="min-width:0"><colgroup>`+
-      `<col style="width:60px"><col style="width:92px"><col style="width:120px"><col></colgroup><tbody>`+
+      `<col style="width:60px"><col style="width:92px"><col style="width:130px"><col></colgroup><tbody>`+
     its.map(x=>`<tr>`+
-      `<td class="nowrap" style="color:var(--text3)">${esc(x.r.y)}</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${esc(x.r.day||'-')}</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${esc(x.r.docs.join(', ')||'-')}</td>`+
+      `<td class="nowrap" style="color:var(--text3)">${esc(x.s.y)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${esc(x.s.day||'-')}</td>`+
+      `<td class="nowrap" style="color:var(--text2)">${esc(tvShowDocs(x.s,o.d).join(', ')||'-')}</td>`+
       `<td style="word-break:keep-all">`+
-        `<span class="tvdot" style="background:${TV_COLOR[x.s]}"></span>${esc(x.r.topic||'-')}</td></tr>`).join('')+
+        `<span class="tvdot" style="background:${TV_COLOR[x.sub]}"></span>${esc(x.s.topics.join(' · ')||'-')}`+
+        (x.s.depts.length>1?`<span style="color:var(--text3)"> · 함께 ${esc(x.s.depts.filter(d=>d!==o.d).join(', '))}</span>`:'')+
+      `</td></tr>`).join('')+
     `</tbody></table></div>`;
 }
 
-function tvCharts(top,main,pairs,years,last){
+function tvCharts(top,main,span,subsOf,years,last){
   const tx=getComputedStyle(document.body).getPropertyValue('--text3').trim()||'#a79f95';
   destroyChart('c-tv-dept');
   new Chart(document.getElementById('c-tv-dept'),{type:'bar',
@@ -2845,7 +2879,7 @@ function tvCharts(top,main,pairs,years,last){
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
       onClick:(e,els)=>{ if(els.length) setTvOpen(top[els[0].index].d); },
       plugins:{legend:{display:false},tooltip:{callbacks:{
-        label:c=>{ const o=top[c.dataIndex]; return o.n+'건 · 의료진 '+o.docs.size+'명 · '+main(o); }}}},
+        label:c=>{ const o=top[c.dataIndex]; return o.n+'편 · 의료진 '+o.docs.size+'명 · '+main(o); }}}},
       scales:{x:{grid:{color:'rgba(42,39,36,0.08)'},ticks:{color:tx,precision:0},beginAtZero:true},
               y:{grid:{display:false},ticks:{color:tx,font:{size:11.5}}}}}});
 
@@ -2854,7 +2888,7 @@ function tvCharts(top,main,pairs,years,last){
   new Chart(document.getElementById('c-tv-year'),{type:'bar',
     data:{labels:ys,
       datasets:TV_SUBS.map(s=>({label:s,backgroundColor:TV_COLOR[s],borderRadius:2,
-        data:ys.map(y=>pairs.filter(x=>x.r.y===y&&x.s===s).length)}))},
+        data:ys.map(y=>span.filter(x=>x.y===y&&subsOf(x).includes(s)).length)}))},
     options:{responsive:true,maintainAspectRatio:false,animation:false,
       plugins:{legend:{position:'bottom',labels:{color:tx,boxWidth:10,boxHeight:10,font:{size:11}}}},
       scales:{x:{stacked:true,grid:{display:false},ticks:{color:tx,font:{size:10.5}}},
@@ -2900,7 +2934,11 @@ function refBody(id){
   rows=refSorted(id,rows);
 
   const sub=document.getElementById(id+'-sub');
-  if(sub) sub.textContent=`시트 「${tab.sheet}」 · ${rows.length}행${q?` · "${q}" 검색`:''}`;
+  /* 명의 출연진은 의료진 한 명당 한 줄이라 행 수와 방송 편수가 다릅니다(175행 = 117편).
+     같은 날짜가 한 편이므로 연도+일자로 세어 행 수 옆에 같이 적습니다. */
+  if(sub) sub.textContent=`시트 「${tab.sheet}」 · ${rows.length}행`
+    +(id==='ref-tv'?` · ${new Set(rows.map(r=>r[0]+'|'+String(r[1]||'').trim())).size}편`:'')
+    +(q?` · "${q}" 검색`:'');
 
   /* PDF 저장에서 고른 칸만 남깁니다. 평소엔 비어 있어 전부 나옵니다. */
   const hide=refHide[id]||new Set();
