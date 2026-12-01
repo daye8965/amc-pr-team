@@ -177,6 +177,7 @@ footer{text-align:center;padding:1.5rem;font-size:11px;color:var(--text3);border
 .tvsub.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .tvsub-n{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:6px}
 .tvsub-v{display:block;font-size:1.6rem;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--text)}
+.tvsub-x{font-size:1rem;font-weight:600;color:var(--text3)}
 .tvsub .msub{margin-top:0}
 .tvbar{display:block;height:5px;border-radius:3px;background:var(--surface2);margin:9px 0 5px;overflow:hidden}
 .tvbar i{display:block;height:100%;border-radius:3px}
@@ -2722,6 +2723,9 @@ function drawTvDept(){
   /* (편 × 진료과) 짝. 같은 편에 같은 과가 두 줄이어도 한 번만 셉니다. */
   const pairs=[];
   span.forEach(s=>s.depts.forEach(d=>pairs.push({s:s,d:d,sub:tvBasis==='topic'?s._t:tvSubOfDept(d)})));
+  /* 소병원 칸에 편수와 같이 적을 의료진 수. 그 소병원으로 간 진료과로 나온 사람만 셉니다. */
+  const subDocs={}; TV_SUBS.forEach(x=>{ subDocs[x]=new Set(); });
+  pairs.forEach(x=>tvShowDocs(x.s,x.d).forEach(n=>subDocs[x.sub].add(n)));
   const shown=tvSub?pairs.filter(x=>x.sub===tvSub):pairs;
   const showsShown=tvSub?span.filter(s=>subsOf(s).includes(tvSub)):span;
 
@@ -2788,7 +2792,8 @@ function drawTvDept(){
           return `<button class="tvsub${tvSub===s?' on':''}" data-s="${esc(s)}" onclick="setTvSub(this.dataset.s)">`+
             `<span class="tvsub-n"><span class="tvdot" style="background:${TV_COLOR[s]}"></span>`+
             `${esc(s==='그 외'?'그 외 (본원)':s)}</span>`+
-            `<span class="tvsub-v">${n}<span class="munit">편</span></span>`+
+            `<span class="tvsub-v">${n}<span class="munit">편</span>`+
+              `<span class="tvsub-x"> / ${subDocs[s].size}<span class="munit">명</span></span></span>`+
             `<span class="tvbar"><i style="width:${p}%;background:${TV_COLOR[s]}"></i></span>`+
             `<span class="msub">${p}%</span></button>`;
         }).join('')+
