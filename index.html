@@ -2001,6 +2001,7 @@ let ctCat='';          // 구분 필터. '구분|소분류' 꼴, 빈 값이면 �
 let ctOpen={};         // 매체별 탭에서 펼쳐 둔 매체
 let ctG='';            // 기사 실적 탭에서 펼쳐 둔 갈래
 let ctYear='';         // 기사 실적 탭 연도 필터. 빈 값이면 전체
+let ctWho='';          // 기사 목록을 펼쳐 둔 기자. `이름|매체` 꼴
 
 function contactsUnlocked(){ return !!CONTACTS; }
 async function fetchContacts(pw){
@@ -2056,8 +2057,9 @@ function ctQ(){ return ((document.getElementById('ct-q')||{}).value||'').trim().
 function setCtTab(v){ ctTab=v; delete drawn['contacts']; show('contacts'); }
 function setCtCat(v){ ctCat=(ctCat===v?'':v); ctBody(); }
 function ctToggle(k){ ctOpen[k]=!ctOpen[k]; ctBody(); }
-function setCtG(g){ ctG=(ctG===g?'':g); ctBody(); }
-function setCtYear(y){ ctYear=y; ctBody(); }
+function setCtG(g){ ctG=(ctG===g?'':g); ctWho=''; ctBody(); }
+function setCtWho(k){ ctWho=(ctWho===k?'':k); ctBody(); }
+function setCtYear(y){ ctYear=y; ctWho=''; ctBody(); }
 
 /** 구분 필터와 검색을 거친 기자 줄. 시트 순서 그대로 둡니다. */
 function ctRows(){
@@ -2365,7 +2367,11 @@ function newsReady(){
         }
       }
       if(r[ix['출입기자']]!=='Y') continue;
+      /* 기자 이름을 눌렀을 때 보여 줄 목록이 있어야 하니 제목과 원문 주소도 같이 들고 옵니다.
+         주소는 남의 파일에서 온 값이라 http(s) 가 아니면 링크를 걸지 않습니다. */
+      const u=String(r[ix['언론사원문']]||'').trim()||String(r[ix['네이버링크']]||'').trim();
       rows.push({d:d, media:String(r[ix['매체']]||'').trim(),
+        t:String(r[ix['제목']]||'').trim(), u:/^https?:\/\//i.test(u)?u:'',
         names:String(r[ix['기자명']]||'').split(/\s*,\s*/).map(x=>x.replace(/\(.*$/,'').trim()).filter(Boolean)});
     }
     HNEWS={total:total, rows:rows, from:min, to:max, totals:totals, range:range};
@@ -2407,9 +2413,9 @@ function ctDistBody(box){
       const c=byName[n]; if(!c) return; any=true;
       const pick=c.find(x=>ctKey(x.media)===ctKey(a.media))||c[0];
       const k=n+'|'+pick.media;
-      if(!who[k]) who[k]={name:n, media:pick.media, g:CT_GROUP_OF[pick.cat]||'그 외',
-                          cat:pick.cat+(pick.sub?' · '+pick.sub:''), n:0};
-      who[k].n++;
+      if(!who[k]) who[k]={key:k, name:n, media:pick.media, g:CT_GROUP_OF[pick.cat]||'그 외',
+                          cat:pick.cat+(pick.sub?' · '+pick.sub:''), n:0, arts:[]};
+      who[k].n++; who[k].arts.push(a);
       const g=who[k].g;
       (gArt[g]=gArt[g]||new Set()).add(i);
       (gRep[g]=gRep[g]||new Set()).add(k);
@@ -2470,11 +2476,14 @@ function ctDistBody(box){
     `<div style="overflow-x:auto;margin-top:6px"><table class="fixed" style="min-width:720px"><colgroup>`+
     `<col style="width:52px"><col style="width:150px"><col style="width:230px"><col style="width:120px"><col></colgroup>`+
     `<thead><tr><th>#</th><th>기자</th><th>매체</th><th>갈래</th><th>기사</th></tr></thead><tbody>`+
-    top.map((x,i)=>`<tr><td style="color:var(--text3)">${i+1}</td>`+
-      `<td class="nowrap" style="font-weight:600">${esc(x.name)}</td>`+
+    top.map((x,i)=>`<tr data-k="${esc(x.key)}" onclick="setCtWho(this.dataset.k)" style="cursor:pointer`+
+      (ctWho===x.key?';background:var(--surface2)':'')+`">`+
+      `<td style="color:var(--text3)">${i+1}</td>`+
+      `<td class="nowrap" style="font-weight:600">${ctWho===x.key?'▾':'▸'} ${esc(x.name)}</td>`+
       `<td class="nowrap" style="color:var(--text2)" title="${esc(x.media)}">${esc(x.media)}</td>`+
       `<td class="nowrap" style="color:var(--text2)">${esc(x.g)}</td>`+
-      `<td class="nowrap" style="font-weight:600">${x.n}건</td></tr>`).join('')+
+      `<td class="nowrap" style="font-weight:600">${x.n}건</td></tr>`+
+      (ctWho===x.key?`<tr><td colspan="5" style="padding:0">${ctWhoDetail(x)}</td></tr>`:'')).join('')+
     `</tbody></table></div>`+
     `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
       `「병원 뉴스 수집」의 <code>news.csv</code> 에서 병원그룹이 「${esc(HNEWS_GROUP)}」이고 <code>출입기자</code> 칸이 Y 인 기사만 셉니다.`+
@@ -2518,12 +2527,41 @@ function ctGroupDetail(rows,who){
     `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:720px"><colgroup>`+
     `<col style="width:230px"><col style="width:150px"><col style="width:175px"><col style="width:135px"><col></colgroup>`+
     `<thead><tr><th>매체</th><th>부서</th><th>기자</th><th>시트 구분</th><th>기사</th></tr></thead><tbody>`+
-    sorted.map(x=>`<tr${x.n?'':' style="opacity:.55"'}>`+
-      `<td class="nowrap" title="${esc(x.r.media)}">${esc(x.r.media)}</td>`+
-      `<td style="color:var(--text2)">${esc(x.r.dept)}</td>`+
-      `<td class="nowrap" style="font-weight:600">${esc(x.r.name)}</td>`+
-      `<td class="nowrap" style="color:var(--text2)">${esc(x.r.cat+(x.r.sub?' · '+x.r.sub:''))}</td>`+
-      `<td class="nowrap" style="font-weight:${x.n?'600':'400'};color:${x.n?'inherit':'var(--text3)'}">${x.n?x.n+'건':'0'}</td></tr>`).join('')+
+    sorted.map(x=>{
+      const k=x.r.name.replace(/\(.*$/,'').trim()+'|'+x.r.media, on=x.n&&ctWho===k;
+      return `<tr${x.n?` data-k="${esc(k)}" onclick="setCtWho(this.dataset.k)" style="cursor:pointer`+
+        (on?';background:var(--surface2)"':'"'):' style="opacity:.55"'}>`+
+        `<td class="nowrap" title="${esc(x.r.media)}">${esc(x.r.media)}</td>`+
+        `<td style="color:var(--text2)">${esc(x.r.dept)}</td>`+
+        `<td class="nowrap" style="font-weight:600">${x.n?(on?'▾ ':'▸ '):''}${esc(x.r.name)}</td>`+
+        `<td class="nowrap" style="color:var(--text2)">${esc(x.r.cat+(x.r.sub?' · '+x.r.sub:''))}</td>`+
+        `<td class="nowrap" style="font-weight:${x.n?'600':'400'};color:${x.n?'inherit':'var(--text3)'}">${x.n?x.n+'건':'0'}</td></tr>`+
+        (on?`<tr><td colspan="5" style="padding:0">${ctWhoDetail(who[k])}</td></tr>`:'');
+    }).join('')+
+    `</tbody></table></div></div>`;
+}
+
+/** 기자 이름을 눌렀을 때 그 아래 펴지는 기사 목록. 지금 고른 연도 안에서만 셉니다. */
+function ctWhoDetail(o){
+  if(!o) return '';
+  const arts=o.arts.slice().sort((a,b)=>String(b.d||'').localeCompare(String(a.d||'')));
+  return `<div style="margin:2px 0 10px;border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--bg)">`+
+    `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">`+
+      `<span style="font-size:12.5px;font-weight:700">${esc(o.name)}`+
+        `<span style="font-weight:500;color:var(--text2)"> · ${esc(o.media)}</span></span>`+
+      `<span style="font-size:11px;color:var(--text3)">기사 ${arts.length}건`+
+        (ctYear?` · ${esc(ctYear)}년`:'')+` · 제목을 누르면 원문이 새 창으로 열립니다</span>`+
+      `<button class="fbtn" style="margin-left:auto" onclick="setCtWho('')">닫기</button></div>`+
+    `<div style="overflow-x:auto;margin-top:10px"><table class="fixed" style="min-width:620px"><colgroup>`+
+    `<col style="width:96px"><col style="width:150px"><col></colgroup><tbody>`+
+    arts.map(a=>`<tr>`+
+      `<td class="nowrap" style="color:var(--text3)">${esc(a.d)}</td>`+
+      `<td class="nowrap" style="color:var(--text2)" title="${esc(a.media)}">${esc(a.media)}</td>`+
+      `<td style="word-break:keep-all">`+
+        (a.u?`<a href="${esc(a.u)}" target="_blank" rel="noopener">${esc(a.t||'(제목 없음)')}</a>`
+            :esc(a.t||'(제목 없음)'))+
+        (a.names.length>1?`<span style="color:var(--text3)"> · 공동 ${esc(a.names.filter(n=>n!==o.name).join(', '))}</span>`:'')+
+      `</td></tr>`).join('')+
     `</tbody></table></div></div>`;
 }
 
