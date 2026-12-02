@@ -2725,6 +2725,24 @@ let tvSpan='';        // 기간. '' 전체 · '10' 최근 10년 · '5' 최근 5�
 let tvOpen='';        // 표에서 펼쳐 둔 진료과
 let tvYear='';        // KBS 생로병사 목록의 연도 칩. 빈 값이면 전체
 
+/* 진료과 영문 약어 → 한글 이름. 출처: 사용자가 준 「진료과 영문명 약어.xlsx」(102개, 2026-12-02).
+   업무 기록의 진료과 칸이 코드라 이 표로 풀어 적습니다. 표에 없는 코드는 코드 그대로 둡니다. */
+const TV_CODE={
+  PLM:'호흡기내과',CV:'심장내과',GI:'소화기내과',ONC:'종양내과',HEM:'혈액내과',END:'내분비내과',NPH:'신장내과',ALG:'알레르기내과',RHE:'류마티스내과',INF:'감염내과',
+  GIM:'노년내과',PED:'소아과',PEM:'어린이병원 소아내분비대사과',NEP:'어린이병원 소아신장과',PNR:'어린이병원 소아신경과',PGN:'어린이병원 소아소화기 영양과',
+  PCC:'어린이병원 소아중환자과',PID:'어린이병원 소아감염과',PAM:'어린이병원 소아일반과',NEO:'어린이병원 소아신생아과',PHO:'어린이병원 소아종양혈액과',PCD:'어린이병원 소아심장과',
+  MG:'의학유전학센터',PPS:'어린이병원 소아정신건강의학과',POS:'어린이병원 소아정형외과',SCO:'어린이병원 척추측만증센터',PNS:'어린이병원 소아신경외과',PUR:'어린이병원 소아비뇨기과',
+  PRM:'어린이병원 소아재활의학과',PDN:'어린이병원 소아치과',PPA:'어린이병원 소아호흡기 알레르기과',NR:'신경과',PSY:'정신건강의학과',DER:'피부과',GS:'일반외과',
+  HBP:'간담도췌외과',LTS:'간이식및간담도외과',BE:'유방내분비외과',CRS:'대장항문외과',ST:'위장관외과',VAS:'혈관외과',SP:'어린이병원 소아외과',OS:'정형외과',NS:'신경외과',
+  CS:'흉부외과',TS:'폐식도외과',CVS:'심장외과',PCS:'어린이병원 소아심장외과',PS:'성형외과',OBY:'산부인과',GHW:'여성건강크리닉',OPH:'안과',PEY:'어린이병원 소아안과',
+  ENT:'이비인후과',URO:'비뇨기과',RM:'재활의학과',FM:'가정의학과',DNT:'치과',TR:'방사선종양학과',DR:'영상의학과',AMB:'응급 의학과',EM:'응급의학과',ER:'응급의학과',
+  NM:'핵의학과',ANS:'마취통증의학과',LHM:'평생건강크리닉',SSC:'금연크리닉',INT:'국제진료센터',ITH:'해외여행건강크리닉',SMC:'스포츠건강의학센터',NB:'신생아',
+  CHE:'심장건진센터',GHE:'건강증진센터',GHS:'일반건진센터',GYG:'건진산부인과',HM:'건강의학과',IMG:'건진내과',HHC:'가정간호',STR:'수탁검사',CRC:'임상연구센터',
+  CTC:'세포치료센터',ORG:'장기이식센터',HED:'투석실',CP:'진단검사의학과',AIL:'연구소',PH:'약제과',DP:'병리과',MB:'미생물학과',ACP:'무료진료',OSC:'외래수술센터',
+  ACC:'암통합진료센터',ASC:'천식·COPD센터',CAA:'어린이병원 소아천식.아토피센터',PAC:'파킨슨.알츠하이머센터',VIC:'통합진료센터',ACU:'ACU',ACB:'해부-세포생물학 교실',
+  CPT:'임상약리학과',CCM:'중환자의학',ACE:'암교육정보센터',PHT:'폐고혈압.정맥혈전센터',SPC:'스트레스 상담센터'
+};
+
 /* 같은 과를 달리 적어 둔 칸을 모읍니다. **이름을 바꾸고 싶을 때 쓰는 자리가 아닙니다** —
    시트 표기가 흔들린 것만 모으세요. 제대로 고치려면 시트의 진료과 칸을 고쳐야 합니다. */
 const TV_DEPT_FIX={
@@ -2744,7 +2762,9 @@ const TV_SUB={
   '종양내과':'암병원','혈액내과':'암병원','방사선종양학과':'암병원',
   '위장관외과':'암병원','대장항문외과':'암병원','간담도췌외과':'암병원',
   '유방외과':'암병원','유방내분비외과':'암병원','내분비외과':'암병원','비뇨의학과':'암병원',
+  '비뇨기과':'암병원',                                   // 약어표(URO)는 옛 이름으로 적혀 있습니다
   '심장내과':'심장병원','심장혈관흉부외과':'심장병원','혈관외과':'심장병원',
+  '흉부외과':'심장병원',                                 // 약어표(CS)는 옛 이름으로 적혀 있습니다
   '소아신경과':'어린이병원','소아심장외과':'어린이병원','소아청소년병원':'어린이병원'
 };
 const TV_SUBS=['암병원','심장병원','어린이병원','그 외'];
@@ -2763,8 +2783,9 @@ function setTvSpan(v){ tvSpan=v; tvOpen=''; drawRefTable('ref-tv'); }
 function setTvOpen(v){ tvOpen=(tvOpen===v?'':v); drawRefTable('ref-tv'); }
 function setTvYear(v){ tvYear=(tvYear===v?'':v); drawRefTable('ref-tv'); }
 
-/** 생로병사는 진료과가 코드라 진료과 기준을 못 씁니다. 분류 기준을 주제로 고정합니다. */
-function tvBasisEff(){ return tvProg==='saeng' ? 'topic' : tvBasis; }
+/* 예전에는 생로병사의 진료과가 코드뿐이라 주제 기준으로 고정했습니다.
+   2026-12-02에 약어표(TV_CODE)가 들어와 코드를 한글로 풀 수 있게 되어 고정을 풀었습니다. */
+function tvBasisEff(){ return tvBasis; }
 
 /* 진료과 칸은 쉼표로만 나눕니다. 「간이식·간담도외과」처럼 가운뎃점은 이름 안에 들어 있어 쪼개면 안 됩니다. */
 function tvDepts(v){
@@ -2774,7 +2795,13 @@ function tvDepts(v){
 function tvCodes(v){
   return String(v||'').split(/[,/\n]/).map(s=>s.trim()).filter(Boolean);
 }
-function tvSubOfDept(d){ return TV_SUB[d] || (/^소아/.test(d)?'어린이병원':'그 외'); }
+/** 진료과 코드를 한글 이름으로. 'CV(PHT)' 처럼 괄호가 붙은 칸이 있어 괄호 앞만 봅니다.
+    약어표에 없는 코드는 코드 그대로 돌려줍니다 — 지워 버리면 그 줄의 진료과가 통째로 사라집니다. */
+function tvCodeName(c){
+  const k=String(c||'').replace(/[(（].*$/,'').trim().toUpperCase();
+  return TV_CODE[k]||String(c||'').trim();
+}
+function tvSubOfDept(d){ return TV_SUB[d] || (/^(소아|어린이병원)/.test(d)?'어린이병원':'그 외'); }
 function tvSubOfTopic(topic,depts){
   const s=String(topic||'');
   if(TV_KID.test(s)||depts.some(d=>/^소아/.test(d))) return '어린이병원';
@@ -2820,7 +2847,9 @@ function saengRows(){
       y:String(r.year), m:String(r.month||'').trim(), d:String(r.day||'').trim(),
       day:(r.month?String(r.month)+'월':'')+(r.day?' '+String(r.day)+'일':''),
       topic:saengTopic(r.title), raw:String(r.title||'').replace(/\n/g,' ').trim(),
-      depts:tvCodes(r.dept).length?tvCodes(r.dept):['진료과 미상'],
+      codes:tvCodes(r.dept),
+      depts:tvCodes(r.dept).map(tvCodeName).filter((d,i,a)=>a.indexOf(d)===i).length
+            ?tvCodes(r.dept).map(tvCodeName).filter((d,i,a)=>a.indexOf(d)===i):['진료과 미상'],
       docs:tvCodes(r.doctor),
       staff:tvCodes(r.staff), type:String(r.type||'').trim(), note:String(r.note||'').trim()
     }))
@@ -2843,6 +2872,9 @@ function drawTvSaeng(){
   const years=[...new Set(all.map(r=>r.y))].sort().reverse();
   const rows=tvYear?all.filter(r=>r.y===tvYear):all;
   const docs=new Set(); rows.forEach(r=>r.docs.forEach(n=>docs.add(n)));
+  // 약어표에 없어 코드 그대로 남은 것들. 시트에 코드가 더 생기면 여기에 저절로 드러납니다.
+  const unknown=[...new Set([].concat(...all.map(r=>r.codes)))]
+    .filter(c=>tvCodeName(c)===String(c).trim()).sort();
 
   sec.innerHTML=
     `<div class="card">`+
@@ -2865,7 +2897,7 @@ function drawTvSaeng(){
           `<td class="nowrap" style="color:var(--text3)">${esc(r.y)}</td>`+
           `<td class="nowrap" style="color:var(--text2)">${esc(r.day||'-')}</td>`+
           `<td style="word-break:keep-all;font-weight:600" title="${esc(r.raw)}">${esc(r.topic)}</td>`+
-          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.depts.join(', '))}</td>`+
+          `<td style="word-break:keep-all;color:var(--text2)" title="${esc(r.codes.join(', '))}">${esc(r.depts.join(', '))}</td>`+
           `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td></tr>`).join('')+
       `</tbody></table></div>`+
       (rows.length?'':'<div class="empty">조건에 맞는 자료가 없습니다</div>')+
@@ -2873,7 +2905,9 @@ function drawTvSaeng(){
         `생로병사는 <b>전용 시트가 없습니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다 — `+
         `그래서 <b>제목에 프로그램 이름을 안 적으면 여기서 빠집니다.</b> 「언론 업무」 탭은 2021년부터라 그 앞 방송은 들어 있지 않습니다.<br>`+
         `주제는 제목 앞머리의 프로그램 이름을 떼고 남긴 것입니다. 원래 제목은 주제 칸에 마우스를 올리면 나옵니다.<br>`+
-        `진료과는 시트에 적힌 <b>코드 그대로</b>입니다(<code>ENT</code>·<code>CV</code>·<code>LTS</code>…). 고치려면 시트의 진료과 칸을 고치세요.</div>`+
+        `진료과는 시트에 <code>ENT</code>·<code>CV</code>·<code>LTS</code> 같은 <b>코드</b>로 적혀 있어 <b>약어표로 한글 이름을 찾아 적습니다.</b> 원래 코드는 진료과 칸에 마우스를 올리면 나옵니다.<br>`+
+        (unknown.length?`약어표에 없는 코드 ${unknown.length}개는 코드 그대로 둡니다 — `+
+          `<b>${unknown.map(esc).join(', ')}</b>. 약어표에 더해 주시면 한글로 바뀝니다.`:'')+`</div>`+
     `</div>`;
 }
 
@@ -2955,8 +2989,7 @@ function drawTvDept(){
       `</div>`+
       `<div class="frow" style="margin-top:8px;align-items:center">`+
         `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">소병원 기준</span>`+
-        `<button class="fbtn${basis==='dept'?' active':''}"${saeng?' disabled style="opacity:.4;cursor:not-allowed"':''} `+
-          `onclick="setTvBasis('dept')" title="${saeng?'생로병사는 진료과가 코드로 적혀 있어 쓸 수 없습니다':''}">진료과 기준</button>`+
+        `<button class="fbtn${basis==='dept'?' active':''}" onclick="setTvBasis('dept')">진료과 기준</button>`+
         `<button class="fbtn${basis==='topic'?' active':''}" onclick="setTvBasis('topic')">방송 주제 기준</button>`+
         `<span style="width:14px"></span>`+
         `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">기간</span>`+
@@ -2967,7 +3000,7 @@ function drawTvDept(){
       `<div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">`+
         (saeng
           ? `<b style="color:var(--text2)">생로병사는 한 줄이 한 편입니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다. `+
-            `진료과가 <code>ENT</code>·<code>CV</code> 같은 코드라 <b>진료과 기준 분류는 쓸 수 없어 주제 기준으로 고정</b>했습니다.`
+            `진료과가 <code>ENT</code>·<code>CV</code> 같은 코드라 <b>약어표로 한글 이름을 찾아 가릅니다</b>(2026-12-02). 약어표에 없는 코드는 그대로 남아 「그 외」로 떨어집니다.`
           : `<b style="color:var(--text2)">같은 날짜는 한 편으로 셉니다.</b> 시트는 의료진 한 명마다 한 줄이라 `+
             `「간암」 편은 5줄, 「15주년 특집(간질환)」은 3줄로 들어가 있습니다.`)+`<br>`+
         (basis==='dept'
