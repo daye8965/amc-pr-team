@@ -40,7 +40,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans KR',-apple-sy
 .snav .ext:hover{background:rgba(255,255,255,.22)}
 .side-foot{padding:.8rem 1.1rem;border-top:1px solid rgba(255,255,255,.08);font-size:10px;color:#9a9087;line-height:1.6}
 /* 시트로 나가는 유일한 출구라 눈에 띄게 채웁니다. 선택된 메뉴(클레이)와 헷갈리지 않게 세이지 계열로. */
-.sheetbtn{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;margin-bottom:6px;background:#5f6b55;border:1px solid #6e7b62;border-radius:8px;color:#fff;font-size:12px;font-weight:600;line-height:1.35;text-align:center;text-decoration:none;transition:all .15s}
+.sheetbtn{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;margin-bottom:6px;background:#5f6b55;border:1px solid #6e7b62;border-radius:8px;color:#fff;font-size:12px;font-weight:600;line-height:1.35;text-align:center;text-decoration:none;width:100%;font-family:inherit;cursor:pointer;transition:all .15s}
 .sheetbtn:hover{background:#7c8a6f;border-color:#8c9a7f}
 /* 병원보는 다른 시트라 색을 달리 둡니다. 눌렀을 때 어느 시트로 가는지 색으로 먼저 보이게. */
 .sheetbtn.alt{background:#6e5562;border-color:#7d6271;margin-bottom:10px}
@@ -195,10 +195,8 @@ footer{text-align:center;padding:1.5rem;font-size:11px;color:var(--text3);border
   </div>
   <nav class="side-nav" id="nav"></nav>
   <div class="side-foot">
-    <a class="sheetbtn" href="https://docs.google.com/spreadsheets/d/15mRKud-otGhbvY5efenonaZxjlHGKRMhDU9LmoAA2WA/edit"
-       target="_blank" rel="noopener">언론홍보 구글 시트 열기 ↗</a>
-    <a class="sheetbtn alt" href="https://docs.google.com/spreadsheets/d/1A_pBtxztIUlwBl2an8-hWiVHE38lt3_0nS8HsKJ2doQ/edit?gid=1131365768#gid=1131365768"
-       target="_blank" rel="noopener">병원보 구글 시트 열기 ↗</a>
+    <button class="sheetbtn" onclick="sheetOpen('pr')">언론홍보 구글 시트 열기 ↗</button>
+    <button class="sheetbtn alt" onclick="sheetOpen('paper')">병원보 구글 시트 열기 ↗</button>
     <span style="color:#b0a79c">시트에서 고친 뒤 새로고침하면 반영됩니다</span>
     <div id="feed-info" style="margin-top:8px;color:#7e766d">-</div>
   </div>
@@ -750,6 +748,54 @@ function curtainBox(sec,name){
       `끼워 넣은 화면만 가립니다. 원본 주소를 아는 사람은 그대로 볼 수 있습니다.<br>`+
       `탭을 닫으면 다시 물어봅니다.</div>`;
   sec.prepend(d);
+}
+
+/* ── 구글 시트 열기 자물쇠 ──
+   왼쪽 아래 「구글 시트 열기」 버튼 두 개를 비번으로 가립니다.
+   커튼과 같은 성질입니다 — 시트 주소를 아는 사람은 그대로 열 수 있고, 진짜 자물쇠는 구글 시트 공유 설정입니다.
+   한 번 맞히면 그 시트는 탭을 닫을 때까지 안 물어봅니다(sessionStorage). */
+const SHEET_LOCK={
+  pr:   {pw:'asanpr', name:'언론홍보 구글 시트',
+         url:'https://docs.google.com/spreadsheets/d/15mRKud-otGhbvY5efenonaZxjlHGKRMhDU9LmoAA2WA/edit'},
+  paper:{pw:'5256',   name:'병원보 구글 시트',
+         url:'https://docs.google.com/spreadsheets/d/1A_pBtxztIUlwBl2an8-hWiVHE38lt3_0nS8HsKJ2doQ/edit?gid=1131365768#gid=1131365768'}
+};
+function sheetOpen(k){
+  const s=SHEET_LOCK[k];
+  if(!s) return;
+  if(sessionStorage.getItem('sheetPw-'+k)===s.pw){ window.open(s.url,'_blank','noopener'); return; }
+  sheetAsk(k);
+}
+function sheetAsk(k){
+  const s=SHEET_LOCK[k];
+  const wrap=document.createElement('div');
+  wrap.className='pdfpick';
+  wrap.innerHTML=
+    `<div class="pdfpick-box" style="max-width:380px">`+
+      `<div class="ctitle">${esc(s.name)} 열기</div>`+
+      `<div class="csub">비밀번호를 입력해 주세요</div>`+
+      `<div style="display:flex;gap:8px;margin-top:16px">`+
+        `<input type="password" placeholder="비밀번호" autocomplete="off" style="flex:1">`+
+        `<button class="fbtn active">열기</button></div>`+
+      `<div class="msg" style="margin-top:10px;font-size:12px;color:var(--accent)"></div>`+
+      `<div style="margin-top:14px;font-size:11px;color:var(--text3);line-height:1.6">`+
+        `새 창으로 열립니다. 탭을 닫으면 다시 물어봅니다.</div>`+
+    `</div>`;
+  const el=wrap.querySelector('input'), msg=wrap.querySelector('.msg');
+  const close=()=>wrap.remove();
+  const go=()=>{
+    const pw=(el.value||'').trim();
+    if(!pw){ msg.textContent='비밀번호를 넣어주세요.'; return; }
+    if(pw!==s.pw){ msg.textContent='비밀번호가 다릅니다.'; el.select(); return; }
+    sessionStorage.setItem('sheetPw-'+k,pw);
+    close();
+    window.open(s.url,'_blank','noopener');   // 버튼 누른 흐름 안에서 열어야 팝업이 안 막힙니다
+  };
+  wrap.querySelector('button').onclick=go;
+  el.onkeydown=e=>{ if(e.key==='Enter') go(); if(e.key==='Escape') close(); };
+  wrap.onclick=e=>{ if(e.target===wrap) close(); };
+  document.body.appendChild(wrap);
+  el.focus();
 }
 
 function show(id){
