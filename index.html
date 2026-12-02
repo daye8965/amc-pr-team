@@ -2812,16 +2812,15 @@ function drawTvSaeng(){
           `${esc(y)}년 <span style="opacity:.55">${all.filter(r=>r.y===y).length}</span></button>`).join('')+
       `</div>`+
       `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:760px"><colgroup>`+
-        `<col style="width:62px"><col style="width:104px"><col style="width:300px">`+
-        `<col style="width:150px"><col style="width:150px"><col></colgroup>`+
-        `<thead><tr><th>연도</th><th>방영일</th><th>주제</th><th>진료과</th><th>의료진</th><th>담당</th></tr></thead><tbody>`+
+        `<col style="width:62px"><col style="width:104px"><col style="width:320px">`+
+        `<col style="width:150px"><col></colgroup>`+
+        `<thead><tr><th>연도</th><th>방영일</th><th>주제</th><th>진료과</th><th>의료진</th></tr></thead><tbody>`+
         rows.map(r=>`<tr>`+
           `<td class="nowrap" style="color:var(--text3)">${esc(r.y)}</td>`+
           `<td class="nowrap" style="color:var(--text2)">${esc(r.day||'-')}</td>`+
           `<td style="word-break:keep-all;font-weight:600" title="${esc(r.raw)}">${esc(r.topic)}</td>`+
           `<td style="word-break:keep-all;color:var(--text2)">${esc(r.depts.join(', '))}</td>`+
-          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td>`+
-          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.staff.join(', ')||'-')}</td></tr>`).join('')+
+          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td></tr>`).join('')+
       `</tbody></table></div>`+
       (rows.length?'':'<div class="empty">조건에 맞는 자료가 없습니다</div>')+
       `<div style="margin-top:14px;font-size:11px;color:var(--text3);line-height:1.7">`+
