@@ -2450,6 +2450,24 @@ function ctDistBody(box){
       years.map(y=>`<button class="fbtn${ctYear===y?' active':''}" data-y="${esc(y)}" onclick="setCtYear(this.dataset.y)">`+
         `${esc(y)}년 <span style="opacity:.55">${HNEWS.totals[y].toLocaleString()}</span></button>`).join('')+
     `</div>`+
+    /* 「보도자료 기사만 센 건가」를 제일 많이 묻습니다. 모수가 무엇인지 화면에 못 박아 둡니다.
+       내용은 hospital-news-dashboard 의 `naver_to_csv.py`(검색어·제외 목록)와
+       `enrich_articles.py`(출입기자 대조)를 읽고 적은 것입니다. 저쪽 규칙이 바뀌면 여기도 고치세요. */
+    `<div style="margin-top:14px;border:1px solid var(--border);border-left:3px solid var(--accent);`+
+      `border-radius:10px;padding:12px 14px;background:var(--surface2)">`+
+      `<div style="font-size:12.5px;font-weight:700;margin-bottom:6px">이 탭이 세는 기사</div>`+
+      `<div style="font-size:11.5px;color:var(--text2);line-height:1.8">`+
+        `<b>보도자료 기사인지 코멘트 기사인지 가리지 않습니다.</b> 「병원 뉴스 수집」이 네이버 뉴스에서 `+
+        `<b>서울아산병원 · 아산병원 · 아산사회복지재단 · 아산재단</b> 넷으로 매일 긁어 온 기사가 통째로 모수입니다 — `+
+        `보도자료를 받아 쓴 기사, 교수 코멘트 한 줄만 들어간 기사, 수상·인사·동정, 다른 기사에 스친 언급까지 같이 들어 있습니다. `+
+        `그래서 이 숫자는 <b>「우리 이름이 나온 기사를 누가 썼나」</b>이지, 보도자료 게재 실적이 아닙니다.<br>`+
+        `그중 <b>기자명이 우리 출입기자 명단과 맞는 기사</b>만 셉니다. 동명이인을 막으려고 이름과 매체가 둘 다 맞아야 합니다.<br>`+
+        `<span style="color:var(--text3)">빠지는 것 — 부고·별세, 의대 입시·지역의사제, 제약·증시 단신, 일부 사건·사고, `+
+        `이름만 겹치는 기사(삼성 계열사·충남아산FC), 병원 질환백과를 베껴 쓰는 매체(비건뉴스·셀럽미디어). `+
+        `네이버 뉴스에 안 올라오는 지면 전용 기사와 미제휴 매체 기사는 처음부터 들어오지 않습니다. `+
+        `수집은 ${HNEWS.from} 부터라 그 앞 기사도 없습니다. 전체 목록은 「병원 뉴스 수집」의 <code>naver_to_csv.py</code> 에 있습니다.</span>`+
+      `</div>`+
+    `</div>`+
     `<div class="frow" style="margin-top:12px;gap:8px">`+
       card('아산 기사',total.toLocaleString()+'건',span.from+' ~ '+span.to)+
       card('출입기자 기사',arts.length.toLocaleString()+'건',(arts.length/(total||1)*100).toFixed(1)+'%')+
@@ -2486,12 +2504,12 @@ function ctDistBody(box){
       (ctWho===x.key?`<tr><td colspan="5" style="padding:0">${ctWhoDetail(x)}</td></tr>`:'')).join('')+
     `</tbody></table></div>`+
     `<div style="margin-top:10px;font-size:11px;color:var(--text3);line-height:1.6">`+
-      `「병원 뉴스 수집」의 <code>news.csv</code> 에서 병원그룹이 「${esc(HNEWS_GROUP)}」이고 <code>출입기자</code> 칸이 Y 인 기사만 셉니다.`+
-      (ctYear?` 지금은 <b>${esc(ctYear)}년</b> 기사만 보고 있습니다.`:'')+
-      ` 그 딱지는 저쪽이 같은 기자리스트 시트와 대조해 붙인 것입니다.<br>`+
+      `「병원 뉴스 수집」의 <code>news.csv</code> 에서 병원그룹이 「${esc(HNEWS_GROUP)}」이고 <code>출입기자</code> 칸이 Y 인 줄을 읽습니다.`+
+      ` 그 딱지는 저쪽이 같은 기자리스트 시트와 대조해 붙인 것입니다.`+
+      (ctYear?` 지금은 <b>${esc(ctYear)}년</b> 기사만 보고 있습니다.`:'')+`<br>`+
       `공동 바이라인은 적힌 기자 모두에게 한 건씩 돌아가므로, 기자별 합계가 기사 수보다 큽니다.`+
       (unmatched?` · 명단에서 못 찾은 기사 ${unmatched}건`:'')+`<br>`+
-      `갈래는 <code>CT_GROUPS</code> 에 사람이 적어 둔 표입니다. 수집은 ${HNEWS.from} 부터라 그 앞 기사는 들어 있지 않습니다.</div>`;
+      `갈래는 <code>CT_GROUPS</code> 에 사람이 적어 둔 표입니다.</div>`;
 
   destroyChart('c-ct-dist');
   const tx=getComputedStyle(document.body).getPropertyValue('--text3').trim()||'#a79f95';
