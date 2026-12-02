@@ -3119,7 +3119,7 @@ function tvDeptDetail(o){
       `<td class="nowrap" style="color:var(--text2)">${esc(tvShowDocs(x.s,o.d).join(', ')||'-')}</td>`+
       `<td style="word-break:keep-all">`+
         `<span class="tvdot" style="background:${TV_COLOR[x.sub]}"></span>${esc(x.s.topics.join(' · ')||'-')}`+
-        (x.s.depts.length>1?`<span style="color:var(--text3)"> · 함께 ${esc(x.s.depts.filter(d=>d!==o.d).join(', '))}</span>`:'')+
+        (x.s.depts.length>1?`<span style="color:var(--text3)"> · with ${esc(x.s.depts.filter(d=>d!==o.d).join(', '))}</span>`:'')+
       `</td></tr>`).join('')+
     `</tbody></table></div>`;
 }
