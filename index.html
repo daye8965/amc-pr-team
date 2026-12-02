@@ -604,7 +604,7 @@ const TABS=[
   // 시트가 갱신되면 이 줄의 주석만 풀면 됩니다(그리는 코드 drawRefDoctors 는 그대로 있습니다).
   // {id:'ref-doc',  group:'자료',      name:'암병원 교수', icon:'🎗️', crumb:'암종별 소속과 교수',           sheet:'암병원 교수', draw:()=>drawRefDoctors()},
   {id:'ref-cand', group:'자료',      name:'인터뷰 후보', icon:'🎙️', crumb:'언론사 인터뷰 후보 리스트',     sheet:'언론사 인터뷰 후보 리스트', draw:()=>drawRefTable('ref-cand')},
-  {id:'ref-tv',   group:'자료',      name:'명의 출연진', icon:'📺', crumb:'방송 출연 기록',               sheet:'명의 출연진', draw:()=>drawRefTable('ref-tv')},
+  {id:'ref-tv',   group:'자료',      name:'명의/생로 출연진', icon:'📺', crumb:'EBS 명의 · KBS 생로병사의 비밀 출연 기록', sheet:'명의 출연진', draw:()=>drawRefTable('ref-tv')},
   {id:'ref-note', group:'자료',      name:'의료진 특이사항', icon:'📝', crumb:'홍보 관련 참고 메모',       sheet:'의료진 홍보 관련 특이사항', draw:()=>drawRefTable('ref-note')},
   {id:'help',     group:'자료',      name:'도움말자료',  icon:'🗓️', crumb:'연도별 기획 캘린더',           draw:()=>drawHelp()},
   {id:'events',   group:'자료',      name:'원내 행사 모아보기', icon:'📅', crumb:'원내 행사 일정을 모아 봅니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('events')},
@@ -2656,20 +2656,28 @@ async function ctCopyMail(){
  * 인터뷰 후보·명의 출연진·특이사항처럼 평범한 표는 이 하나로 그립니다.
  * 머리글 카드(검색창·줄 추가)는 여기서만 그리고, 검색·정렬은 refBody() 가 표만 갈아끼웁니다.
  */
-/* ── 명의 출연진 · 진료과별 분석 ──
-   시트 「명의 출연진」(연도 / 일자 / 내용 / 진료과 / 의료진)은 그대로 두고, 같은 탭 안에서
-   `출연 목록`(기존 표)과 `진료과별 분석`을 오갑니다. 시트는 손대지 않습니다.
+/* ── 명의/생로 출연진 ──
+   방송 출연을 프로그램 두 개로 나눠 봅니다(2026-12-02).
+   - `list`  **EBS 명의** — 시트 「명의 출연진」(연도 / 일자 / 내용 / 진료과 / 의료진). 2007년부터. 시트는 손대지 않습니다.
+   - `saeng` **KBS 생로병사의 비밀** — 시트 「언론 업무」에서 제목에 '생로병사'가 든 줄만 골라 셉니다.
+             전용 시트가 없어 업무 기록에서 추립니다. 「언론 업무」 탭은 2021년부터라 그 앞은 없습니다.
+             (2026-12-02에 시트 17개 탭을 다 확인했습니다 — 연도별로 따로 뺀 옛 탭은 없고, 숨겨진 행은 Apps Script 가 어차피 다 읽습니다.)
+   - `dept`  **진료과별 분석** — 위 둘 중 하나를 칩으로 골라 봅니다.
 
    소병원(암병원·심장병원·어린이병원) 분류는 **기준 두 개를 칩으로 바꿔 가며** 봅니다(2026-12-01 결정).
    - `dept`  진료과를 소병원에 붙박이로 배정합니다(`TV_SUB`). 표가 안 흔들리고 설명하기 쉽습니다.
    - `topic` 「내용」 칸의 방송 주제로 한 건씩 가릅니다. 소화기내과 위암 편은 암병원, 변비 편은 본원입니다.
-   어느 쪽도 정답이 아니라 보는 각도가 다른 것입니다. 한쪽을 지우지 마세요. */
-const TV_TABS=[['list','출연 목록'],['dept','진료과별 분석']];
+   어느 쪽도 정답이 아니라 보는 각도가 다른 것입니다. 한쪽을 지우지 마세요.
+   **생로병사는 진료과가 `ENT`·`CV` 같은 코드라 진료과 기준을 쓸 수 없어 주제 기준으로 고정합니다**(2026-12-02 결정).
+   코드-이름 대응표가 생기면 `TV_SUB` 에 코드를 넣고 `tvBasisEff()` 의 고정을 풀면 됩니다. */
+const TV_TABS=[['list','EBS 명의'],['saeng','KBS 생로병사'],['dept','진료과별 분석']];
 let tvTab='list';
+let tvProg='myeong';  // 진료과별 분석에서 보는 프로그램. myeong = EBS 명의 · saeng = KBS 생로병사
 let tvBasis='dept';   // dept = 진료과 기준 · topic = 방송 주제 기준
 let tvSub='';         // 고른 소병원. 빈 값이면 전체
 let tvSpan='';        // 기간. '' 전체 · '10' 최근 10년 · '5' 최근 5년
 let tvOpen='';        // 표에서 펼쳐 둔 진료과
+let tvYear='';        // KBS 생로병사 목록의 연도 칩. 빈 값이면 전체
 
 /* 같은 과를 달리 적어 둔 칸을 모읍니다. **이름을 바꾸고 싶을 때 쓰는 자리가 아닙니다** —
    시트 표기가 흔들린 것만 모으세요. 제대로 고치려면 시트의 진료과 칸을 고쳐야 합니다. */
@@ -2702,14 +2710,23 @@ const TV_HEART=/심장|심혈관|부정맥|관상동맥|판막|심부전|협심�
 const TV_KID=/소아|어린이|신생아|선천성/;
 
 function setTvTab(v){ tvTab=v; tvOpen=''; drawRefTable('ref-tv'); }
+function setTvProg(v){ tvProg=v; tvSub=''; tvOpen=''; drawRefTable('ref-tv'); }
 function setTvBasis(v){ tvBasis=v; tvSub=''; tvOpen=''; drawRefTable('ref-tv'); }
 function setTvSub(v){ tvSub=(tvSub===v?'':v); tvOpen=''; drawRefTable('ref-tv'); }
 function setTvSpan(v){ tvSpan=v; tvOpen=''; drawRefTable('ref-tv'); }
 function setTvOpen(v){ tvOpen=(tvOpen===v?'':v); drawRefTable('ref-tv'); }
+function setTvYear(v){ tvYear=(tvYear===v?'':v); drawRefTable('ref-tv'); }
 
-/* 진료과 칸은 쉼표로만 나뉩니다. 「간이식·간담도외과」처럼 가운뎃점은 이름 안에 들어 있어 쪼개면 안 됩니다. */
+/** 생로병사는 진료과가 코드라 진료과 기준을 못 씁니다. 분류 기준을 주제로 고정합니다. */
+function tvBasisEff(){ return tvProg==='saeng' ? 'topic' : tvBasis; }
+
+/* 진료과 칸은 쉼표로만 나눕니다. 「간이식·간담도외과」처럼 가운뎃점은 이름 안에 들어 있어 쪼개면 안 됩니다. */
 function tvDepts(v){
   return String(v||'').split(',').map(s=>s.trim()).filter(Boolean).map(d=>TV_DEPT_FIX[d]||d);
+}
+/* 업무 기록은 한 칸에 'CV/CS', 'MG / OS', 'LTS\nGI' 처럼 코드를 여러 꼴로 담습니다. */
+function tvCodes(v){
+  return String(v||'').split(/[,/\n]/).map(s=>s.trim()).filter(Boolean);
 }
 function tvSubOfDept(d){ return TV_SUB[d] || (/^소아/.test(d)?'어린이병원':'그 외'); }
 function tvSubOfTopic(topic,depts){
@@ -2723,7 +2740,9 @@ function tvWhen(r){
   const m=/(\d+)\s*월(?:\s*(\d+))?/.exec(r.day)||[];
   return (+r.y)*10000+(+(m[1]||0))*100+(+(m[2]||0));
 }
-function tvRows(){
+
+/* ── EBS 명의 ── 시트 「명의 출연진」을 그대로 읽습니다. */
+function tvMyeongRows(){
   const t=refTable('ref-tv');
   if(!t) return [];
   return t.rows.map(r=>{
@@ -2734,19 +2753,92 @@ function tvRows(){
   }).filter(r=>/^\d{4}$/.test(r.y));
 }
 
+/* ── KBS 생로병사의 비밀 ──
+   전용 시트가 없어 「언론 업무」에서 제목·비고에 '생로병사'가 든 줄을 골라 씁니다.
+   구분이 `방송`이 아닌 줄까지 다 가져옵니다 — 섭외만 하고 안 나간 건이 생기면 여기서 걸러야 합니다. */
+const SAENG_RE=/생로병사/;
+/** 제목 앞머리의 프로그램 이름을 떼고 주제만 남깁니다. 시트 표기가 예닐곱 가지입니다. */
+function saengTopic(t){
+  let s=String(t||'').replace(/\n+/g,' ').trim();
+  s=s.replace(/^KBS\s*/,'')
+     .replace(/^[<「'"]?\s*생로병사\s*(?:의\s*)?(?:비밀)?\s*[>」'"]?\s*/,'')
+     .replace(/^[-–—:·]\s*/,'')
+     .trim();
+  s=s.replace(/^['"<「]\s*/,'').replace(/\s*['">」]$/,'').trim();
+  return s||'(주제 미상)';
+}
+function saengRows(){
+  const w=(typeof FEED!=='undefined'&&FEED&&FEED.work)||[];
+  return w.filter(r=>SAENG_RE.test([r.title,r.note].join(' ')))
+    .map(r=>({
+      y:String(r.year), m:String(r.month||'').trim(), d:String(r.day||'').trim(),
+      day:(r.month?String(r.month)+'월':'')+(r.day?' '+String(r.day)+'일':''),
+      topic:saengTopic(r.title), raw:String(r.title||'').replace(/\n/g,' ').trim(),
+      depts:tvCodes(r.dept).length?tvCodes(r.dept):['진료과 미상'],
+      docs:tvCodes(r.doctor),
+      staff:tvCodes(r.staff), type:String(r.type||'').trim(), note:String(r.note||'').trim()
+    }))
+    .filter(r=>/^\d{4}$/.test(r.y));
+}
+
+function tvProgRows(){ return tvProg==='saeng' ? saengRows() : tvMyeongRows(); }
+function tvProgName(){ return tvProg==='saeng' ? 'KBS 생로병사의 비밀' : 'EBS 명의'; }
+
 function tvTabBar(){
   return `<div class="frow" style="margin-top:10px;border-bottom:1px solid var(--border)">`+
     TV_TABS.map(([v,l])=>`<button class="tbtn${tvTab===v?' active':''}" data-v="${v}" `+
       `onclick="setTvTab(this.dataset.v)">${l}</button>`).join('')+`</div>`;
 }
 
+/** KBS 생로병사의 비밀 목록. 시트가 따로 없어 업무 기록에서 추린 표입니다. */
+function drawTvSaeng(){
+  const sec=document.getElementById('sec-ref-tv');
+  const all=saengRows().sort((a,b)=>tvWhen(b)-tvWhen(a));
+  const years=[...new Set(all.map(r=>r.y))].sort().reverse();
+  const rows=tvYear?all.filter(r=>r.y===tvYear):all;
+  const docs=new Set(); rows.forEach(r=>r.docs.forEach(n=>docs.add(n)));
+
+  sec.innerHTML=
+    `<div class="card">`+
+      `<div><div class="ctitle">KBS 생로병사의 비밀</div>`+
+      `<div class="csub" style="margin-bottom:0">시트 「언론 업무」에서 추렸습니다 · `+
+        `${all.length}편${tvYear?` · ${esc(tvYear)}년 ${rows.length}편`:''} · 의료진 ${docs.size}명 · `+
+        `${esc(years[years.length-1]||'')}~${esc(years[0]||'')}</div></div>`+
+      tvTabBar()+
+      `<div class="frow" style="margin-top:14px">`+
+        `<button class="fbtn${tvYear?'':' active'}" onclick="setTvYear('')">전체 `+
+          `<span style="opacity:.55">${all.length}</span></button>`+
+        years.map(y=>`<button class="fbtn${tvYear===y?' active':''}" data-y="${esc(y)}" onclick="setTvYear(this.dataset.y)">`+
+          `${esc(y)}년 <span style="opacity:.55">${all.filter(r=>r.y===y).length}</span></button>`).join('')+
+      `</div>`+
+      `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:760px"><colgroup>`+
+        `<col style="width:62px"><col style="width:104px"><col style="width:300px">`+
+        `<col style="width:150px"><col style="width:150px"><col></colgroup>`+
+        `<thead><tr><th>연도</th><th>방영일</th><th>주제</th><th>진료과</th><th>의료진</th><th>담당</th></tr></thead><tbody>`+
+        rows.map(r=>`<tr>`+
+          `<td class="nowrap" style="color:var(--text3)">${esc(r.y)}</td>`+
+          `<td class="nowrap" style="color:var(--text2)">${esc(r.day||'-')}</td>`+
+          `<td style="word-break:keep-all;font-weight:600" title="${esc(r.raw)}">${esc(r.topic)}</td>`+
+          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.depts.join(', '))}</td>`+
+          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td>`+
+          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.staff.join(', ')||'-')}</td></tr>`).join('')+
+      `</tbody></table></div>`+
+      (rows.length?'':'<div class="empty">조건에 맞는 자료가 없습니다</div>')+
+      `<div style="margin-top:14px;font-size:11px;color:var(--text3);line-height:1.7">`+
+        `생로병사는 <b>전용 시트가 없습니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다 — `+
+        `그래서 <b>제목에 프로그램 이름을 안 적으면 여기서 빠집니다.</b> 「언론 업무」 탭은 2021년부터라 그 앞 방송은 들어 있지 않습니다.<br>`+
+        `주제는 제목 앞머리의 프로그램 이름을 떼고 남긴 것입니다. 원래 제목은 주제 칸에 마우스를 올리면 나옵니다.<br>`+
+        `진료과는 시트에 적힌 <b>코드 그대로</b>입니다(<code>ENT</code>·<code>CV</code>·<code>LTS</code>…). 고치려면 시트의 진료과 칸을 고치세요.</div>`+
+    `</div>`;
+}
+
 /* 시트는 **의료진 한 명당 한 줄**이라 한 편이 여러 줄로 쪼개져 있습니다
    (「간암」 2021-09-10 은 5줄, 「15주년 특집(간질환)」은 3줄). 같은 날짜면 한 편입니다.
    그래서 연도+일자로 묶어 **편**을 만들고, 분석은 모두 편 단위로 합니다.
-   한 편에 과와 의료진이 여럿 붙고, 주제도 둘 이상인 특집이 있습니다(2019-03-22 혈관 5개 시술). */
+   생로병사는 한 줄이 곧 한 편이라 묶어도 그대로지만, 같은 함수를 씁니다. */
 function tvShows(){
   const map=new Map();
-  tvRows().forEach(r=>{
+  tvProgRows().forEach(r=>{
     const k=r.y+'|'+r.day;
     let s=map.get(k);
     if(!s){ s={y:r.y,day:r.day,topics:[],depts:[],docs:[],rows:[]}; map.set(k,s); }
@@ -2766,7 +2858,8 @@ function tvShowDocs(s,d){
 
 function drawTvDept(){
   const sec=document.getElementById('sec-ref-tv'), tab=TABS.find(x=>x.id==='ref-tv');
-  const shows=tvShows(), lines=tvRows().length;
+  const basis=tvBasisEff();
+  const shows=tvShows(), lines=tvProgRows().length;
   const years=[...new Set(shows.map(s=>s.y))].sort();
   const last=+(years[years.length-1]||new Date().getFullYear());
   const span=shows.filter(s=>!tvSpan||+s.y>last-(+tvSpan));
@@ -2775,17 +2868,14 @@ function drawTvDept(){
   /* 소병원은 한 편에 하나가 아닐 수 있습니다.
      주제 기준이면 편 하나가 주제 하나를 가지니 한 소병원에만 들어갑니다(합 = 편 수).
      진료과 기준이면 「간암」 편처럼 암병원 과와 본원 과가 같이 나온 편이 양쪽에 한 번씩 들어갑니다. */
-  const subsOf=s=>tvBasis==='topic'?[s._t]:[...new Set(s.depts.map(tvSubOfDept))];
+  const subsOf=s=>basis==='topic'?[s._t]:[...new Set(s.depts.map(tvSubOfDept))];
   const subN={}; TV_SUBS.forEach(x=>{ subN[x]=0; });
   let subTotal=0;
   span.forEach(s=>subsOf(s).forEach(x=>{ subN[x]++; subTotal++; }));
 
   /* (편 × 진료과) 짝. 같은 편에 같은 과가 두 줄이어도 한 번만 셉니다. */
   const pairs=[];
-  span.forEach(s=>s.depts.forEach(d=>pairs.push({s:s,d:d,sub:tvBasis==='topic'?s._t:tvSubOfDept(d)})));
-  /* 소병원 칸에 편수와 같이 적을 의료진 수. 그 소병원으로 간 진료과로 나온 사람만 셉니다. */
-  const subDocs={}; TV_SUBS.forEach(x=>{ subDocs[x]=new Set(); });
-  pairs.forEach(x=>tvShowDocs(x.s,x.d).forEach(n=>subDocs[x.sub].add(n)));
+  span.forEach(s=>s.depts.forEach(d=>pairs.push({s:s,d:d,sub:basis==='topic'?s._t:tvSubOfDept(d)})));
   const shown=tvSub?pairs.filter(x=>x.sub===tvSub):pairs;
   const showsShown=tvSub?span.filter(s=>subsOf(s).includes(tvSub)):span;
 
@@ -2805,17 +2895,24 @@ function drawTvDept(){
   const top=list.slice(0,15);
   const inSub=subN['암병원']+subN['심장병원']+subN['어린이병원'];
   const spanLabel=tvSpan?`최근 ${tvSpan}년(${last-(+tvSpan)+1}~${last})`:`${years[0]||''}~${last}`;
+  const saeng=tvProg==='saeng';
 
   sec.innerHTML=
     `<div class="card">`+
-      `<div><div class="ctitle">${esc(tab.name)}</div>`+
-      `<div class="csub" style="margin-bottom:0">시트 「${esc(tab.sheet)}」 ${lines}줄 = <b>${shows.length}편</b>`+
+      `<div><div class="ctitle">진료과별 분석</div>`+
+      `<div class="csub" style="margin-bottom:0">${esc(tvProgName())} · ${lines}줄 = <b>${shows.length}편</b>`+
         ` · ${esc(spanLabel)} · 진료과 ${list.length}곳 · 의료진 ${docs.size}명</div></div>`+
       tvTabBar()+
       `<div class="frow" style="margin-top:14px;align-items:center">`+
+        `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">프로그램</span>`+
+        `<button class="fbtn${saeng?'':' active'}" onclick="setTvProg('myeong')">EBS 명의</button>`+
+        `<button class="fbtn${saeng?' active':''}" onclick="setTvProg('saeng')">KBS 생로병사</button>`+
+      `</div>`+
+      `<div class="frow" style="margin-top:8px;align-items:center">`+
         `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">소병원 기준</span>`+
-        `<button class="fbtn${tvBasis==='dept'?' active':''}" onclick="setTvBasis('dept')">진료과 기준</button>`+
-        `<button class="fbtn${tvBasis==='topic'?' active':''}" onclick="setTvBasis('topic')">방송 주제 기준</button>`+
+        `<button class="fbtn${basis==='dept'?' active':''}"${saeng?' disabled style="opacity:.4;cursor:not-allowed"':''} `+
+          `onclick="setTvBasis('dept')" title="${saeng?'생로병사는 진료과가 코드로 적혀 있어 쓸 수 없습니다':''}">진료과 기준</button>`+
+        `<button class="fbtn${basis==='topic'?' active':''}" onclick="setTvBasis('topic')">방송 주제 기준</button>`+
         `<span style="width:14px"></span>`+
         `<span style="font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.06em">기간</span>`+
         `<button class="fbtn${tvSpan===''?' active':''}" onclick="setTvSpan('')">전체</button>`+
@@ -2823,9 +2920,12 @@ function drawTvDept(){
         `<button class="fbtn${tvSpan==='5'?' active':''}" onclick="setTvSpan('5')">최근 5년</button>`+
       `</div>`+
       `<div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">`+
-        `<b style="color:var(--text2)">같은 날짜는 한 편으로 셉니다.</b> 시트는 의료진 한 명마다 한 줄이라 `+
-        `「간암」 편은 5줄, 「15주년 특집(간질환)」은 3줄로 들어가 있습니다.<br>`+
-        (tvBasis==='dept'
+        (saeng
+          ? `<b style="color:var(--text2)">생로병사는 한 줄이 한 편입니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다. `+
+            `진료과가 <code>ENT</code>·<code>CV</code> 같은 코드라 <b>진료과 기준 분류는 쓸 수 없어 주제 기준으로 고정</b>했습니다.`
+          : `<b style="color:var(--text2)">같은 날짜는 한 편으로 셉니다.</b> 시트는 의료진 한 명마다 한 줄이라 `+
+            `「간암」 편은 5줄, 「15주년 특집(간질환)」은 3줄로 들어가 있습니다.`)+`<br>`+
+        (basis==='dept'
           ? `진료과를 소병원에 붙박이로 배정했습니다. 소화기내과는 위암 편이든 변비 편이든 늘 같은 자리로 갑니다. 한 편에 여러 과가 나오면 그 편이 양쪽 소병원에 한 번씩 들어갑니다.`
           : `「내용」 칸의 방송 주제로 한 편씩 갈랐습니다. 소화기내과 위암 편은 암병원, 변비 편은 본원으로 갑니다. 한 편은 한 소병원에만 들어갑니다.`)+
       `</div>`+
@@ -2844,16 +2944,18 @@ function drawTvDept(){
 
     `<div class="card">`+
       `<div class="ctitle">소병원 분포</div>`+
-      `<div class="csub">${tvBasis==='topic'?`편 ${span.length}개를 주제에 따라 한 곳씩`:`한 편이 여러 소병원에 걸치면 양쪽에 한 번씩 (합 ${subTotal})`}`+
+      `<div class="csub">${basis==='topic'?`편 ${span.length}개를 주제에 따라 한 곳씩`:`한 편이 여러 소병원에 걸치면 양쪽에 한 번씩 (합 ${subTotal})`}`+
         ` · 칸을 누르면 그 소병원 것만 아래 표에 남습니다${tvSub?' · 다시 누르면 전체로':''}</div>`+
       `<div class="mrow" style="margin-bottom:0">`+
         TV_SUBS.map(s=>{
           const n=subN[s], p=subTotal?Math.round(n/subTotal*100):0;
+          const who=new Set();
+          pairs.forEach(x=>{ if(x.sub===s) tvShowDocs(x.s,x.d).forEach(v=>who.add(v)); });
           return `<button class="tvsub${tvSub===s?' on':''}" data-s="${esc(s)}" onclick="setTvSub(this.dataset.s)">`+
             `<span class="tvsub-n"><span class="tvdot" style="background:${TV_COLOR[s]}"></span>`+
             `${esc(s==='그 외'?'그 외 (본원)':s)}</span>`+
             `<span class="tvsub-v">${n}<span class="munit">편</span>`+
-              `<span class="tvsub-x"> / ${subDocs[s].size}<span class="munit">명</span></span></span>`+
+              `<span class="tvsub-x"> / ${who.size}<span class="munit">명</span></span></span>`+
             `<span class="tvbar"><i style="width:${p}%;background:${TV_COLOR[s]}"></i></span>`+
             `<span class="msub">${p}%</span></button>`;
         }).join('')+
@@ -2898,18 +3000,23 @@ function drawTvDept(){
     `<div class="card">`+
       `<div class="ctitle">세는 방법</div>`+
       `<div style="font-size:12px;color:var(--text2);line-height:1.8;margin-top:8px">`+
-        `<b>한 편 = 같은 날짜</b>. 시트 ${lines}줄이 ${shows.length}편입니다. 한 편에 과와 의료진이 여럿 붙습니다.<br>`+
-        `<b>진료과 기준</b> — 암병원은 암 전담과(종양내과·혈액내과·방사선종양학과)에 더해 `+
+        (saeng
+          ? `<b>생로병사는 전용 시트가 없습니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다 — `+
+            `제목에 프로그램 이름을 안 적으면 여기서 빠집니다. 그 탭은 2021년부터라 그 앞 방송은 들어 있지 않습니다.<br>`
+          : `<b>한 편 = 같은 날짜</b>. 시트 ${lines}줄이 ${shows.length}편입니다. 한 편에 과와 의료진이 여럿 붙습니다.<br>`)+
+        (saeng?'':`<b>진료과 기준</b> — 암병원은 암 전담과(종양내과·혈액내과·방사선종양학과)에 더해 `+
           `암 수술을 주로 하는 과(위장관외과·대장항문외과·간담도췌외과·유방외과·내분비외과·비뇨의학과)까지 넣었습니다. `+
-          `심장병원은 심장내과·심장혈관흉부외과·혈관외과, 어린이병원은 이름이 「소아」로 시작하는 과입니다. 나머지는 그 외(본원).<br>`+
+          `심장병원은 심장내과·심장혈관흉부외과·혈관외과, 어린이병원은 이름이 「소아」로 시작하는 과입니다. 나머지는 그 외(본원).<br>`)+
         `<b>방송 주제 기준</b> — 「내용」 칸을 보고 소아·선천성 → 어린이병원, 암·종양 → 암병원(양성종양은 뺌), `+
           `심장·부정맥·스텐트 등 → 심장병원 순으로 가릅니다. 주제가 둘 이상인 특집은 적힌 주제를 다 이어 붙여 봅니다.<br>`+
-        `고칠 곳은 <code>TV_SUB</code>(진료과 → 소병원) 한 군데입니다. 거기만 고치면 분포·차트·표가 같이 바뀝니다.`+
+        (saeng
+          ? `생로병사는 진료과가 <code>ENT</code>·<code>CV</code> 같은 코드라 진료과 기준을 쓸 수 없습니다. `+
+            `코드-이름 대응표를 주시면 켤 수 있습니다.`
+          : `고칠 곳은 <code>TV_SUB</code>(진료과 → 소병원) 한 군데입니다. 거기만 고치면 분포·차트·표가 같이 바뀝니다.`)+
       `</div>`+
-      `<div style="margin-top:12px;font-size:11px;color:var(--text3);line-height:1.7">`+
+      (saeng?'':`<div style="margin-top:12px;font-size:11px;color:var(--text3);line-height:1.7">`+
         `시트에 같은 과가 달리 적힌 칸(흉부외과/심장혈관흉부외과, 혈약내과, 간이식외과, 일반외과, 상부위장관외과, 「특집」)은 `+
-        `<code>TV_DEPT_FIX</code> 로 모아서 셉니다. <b>제대로 고치려면 시트의 진료과 칸을 고치세요.</b>`+
-      `</div>`+
+        `<code>TV_DEPT_FIX</code> 로 모아서 셉니다. <b>제대로 고치려면 시트의 진료과 칸을 고치세요.</b></div>`)+
     `</div>`;
 
   tvCharts(top,main,span,subsOf,years,last);
@@ -2963,13 +3070,14 @@ function tvCharts(top,main,span,subsOf,years,last){
 function drawRefTable(id){
   const tab=TABS.find(x=>x.id===id), t=refTable(id), sec=document.getElementById('sec-'+id);
   if(!t){ sec.innerHTML=`<div class="card"><div class="empty">${esc(tab.sheet)} 을(를) 불러오지 못했습니다</div></div>`; return; }
+  if(id==='ref-tv'&&tvTab==='saeng'){ drawTvSaeng(); return; }  // 같은 탭 안의 생로병사 목록
   if(id==='ref-tv'&&tvTab==='dept'){ drawTvDept(); return; }   // 같은 탭 안의 분석 화면
   const q=((document.getElementById(id+'-q')||{}).value||'').trim();
 
   sec.innerHTML=
     `<div class="card">`+
       `<div style="display:flex;align-items:flex-start;flex-wrap:wrap;gap:20px">`+
-        `<div><div class="ctitle">${esc(tab.name)}</div>`+
+        `<div><div class="ctitle">${id==='ref-tv'?'EBS 명의':esc(tab.name)}</div>`+
         `<div class="csub" id="${id}-sub" style="margin-bottom:0"></div></div>`+
         `<input type="search" id="${id}-q" value="${esc(q)}" placeholder="표 안에서 검색" style="min-width:210px" oninput="refBody('${id}')">`+
         `<button class="fbtn" onclick="toggleRefAdd('${id}')">${refAddOpen===id?'닫기':'+ 줄 추가'}</button>`+
@@ -3248,7 +3356,7 @@ async function startPdf(){
   const id=currentTab();
   const tab=TABS.find(t=>t.id===id);
   /* 참조 리스트는 칸이 많아 어떤 칸을 넣을지 먼저 묻습니다. 취소하면 아무것도 저장하지 않습니다. */
-  if(REF_PDF_PICK.has(id)&&!(id==='ref-tv'&&tvTab==='dept')){
+  if(REF_PDF_PICK.has(id)&&!(id==='ref-tv'&&tvTab!=='list')){
     const hide=await pdfPickCols(id);
     if(!hide) return;
     if(hide.size){
