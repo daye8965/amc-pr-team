@@ -2786,7 +2786,11 @@ function setTvBasis(v){ tvBasis=v; tvSub=''; tvOpen=''; drawRefTable('ref-tv'); 
 function setTvSub(v){ tvSub=(tvSub===v?'':v); tvOpen=''; drawRefTable('ref-tv'); }
 function setTvSpan(v){ tvSpan=v; tvOpen=''; drawRefTable('ref-tv'); }
 function setTvOpen(v){ tvOpen=(tvOpen===v?'':v); drawRefTable('ref-tv'); }
-function setTvYear(v){ tvYear=(tvYear===v?'':v); drawRefTable('ref-tv'); }
+function setTvYear(v){ tvYear=(tvYear===v?'':v);
+  // 생로병사 목록에서는 표만 갈아끼웁니다 — 검색칸에 친 글자를 살려 둡니다.
+  if(tvTab==='saeng'&&document.getElementById('tv-saeng-body')) saengBody();
+  else drawRefTable('ref-tv');
+}
 
 /* 예전에는 생로병사의 진료과가 코드뿐이라 주제 기준으로 고정했습니다.
    2026-12-02에 약어표(TV_CODE)가 들어와 코드를 한글로 풀 수 있게 되어 고정을 풀었습니다. */
@@ -2870,56 +2874,87 @@ function tvTabBar(){
       `onclick="setTvTab(this.dataset.v)">${l}</button>`).join('')+`</div>`;
 }
 
-/** KBS 생로병사의 비밀 목록. 시트가 따로 없어 업무 기록에서 추린 표입니다. */
+/** KBS 생로병사의 비밀 목록. 시트가 따로 없어 업무 기록에서 추린 표입니다.
+ *  머리글(제목·검색창·속탭)은 여기서만 그리고, 검색은 saengBody() 가 표만 갈아끼웁니다 —
+ *  검색창까지 다시 그리면 글자를 치는 도중에 입력칸이 통째로 갈려서 한글 조합이 끊깁니다. */
 function drawTvSaeng(){
   const sec=document.getElementById('sec-ref-tv');
-  const all=saengRows().sort((a,b)=>tvWhen(b)-tvWhen(a));
+  const all=saengRows();
   const years=[...new Set(all.map(r=>r.y))].sort().reverse();
-  const rows=tvYear?all.filter(r=>r.y===tvYear):all;
-  const docs=new Set(); rows.forEach(r=>r.docs.forEach(n=>docs.add(n)));
+  const q=((document.getElementById('tv-saeng-q')||{}).value||'').trim();
   // 약어표에 없어 코드 그대로 남은 것들. 시트에 코드가 더 생기면 여기에 저절로 드러납니다.
   const unknown=[...new Set([].concat(...all.map(r=>r.codes)))]
     .filter(c=>tvCodeName(c)===String(c).trim()).sort();
 
   sec.innerHTML=
     `<div class="card">`+
-      `<div><div class="ctitle">KBS 생로병사의 비밀</div>`+
-      `<div class="csub" style="margin-bottom:0">시트 「언론 업무」에서 추렸습니다 · `+
-        `${all.length}편${tvYear?` · ${esc(tvYear)}년 ${rows.length}편`:''} · 의료진 ${docs.size}명 · `+
-        `${esc(years[years.length-1]||'')}~${esc(years[0]||'')}</div></div>`+
-      tvTabBar()+
-      `<div class="frow" style="margin-top:14px">`+
-        `<button class="fbtn${tvYear?'':' active'}" onclick="setTvYear('')">전체 `+
-          `<span style="opacity:.55">${all.length}</span></button>`+
-        years.map(y=>`<button class="fbtn${tvYear===y?' active':''}" data-y="${esc(y)}" onclick="setTvYear(this.dataset.y)">`+
-          `${esc(y)}년 <span style="opacity:.55">${all.filter(r=>r.y===y).length}</span></button>`).join('')+
+      `<div style="display:flex;align-items:flex-start;flex-wrap:wrap;gap:20px">`+
+        `<div><div class="ctitle">KBS 생로병사의 비밀</div>`+
+        `<div class="csub" id="tv-saeng-sub" style="margin-bottom:0"></div></div>`+
+        `<input type="search" id="tv-saeng-q" value="${esc(q)}" placeholder="주제·진료과·의료진 검색" `+
+          `style="min-width:210px" oninput="saengBody()">`+
       `</div>`+
-      `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:760px"><colgroup>`+
-        `<col style="width:62px"><col style="width:104px"><col style="width:320px">`+
-        `<col style="width:150px"><col></colgroup>`+
-        `<thead><tr><th>연도</th><th>방영일</th><th>주제</th><th>진료과</th><th>의료진</th></tr></thead><tbody>`+
-        rows.map(r=>`<tr>`+
-          `<td class="nowrap" style="color:var(--text3)">${esc(r.y)}</td>`+
-          `<td class="nowrap" style="color:var(--text2)">${esc(r.day||'-')}</td>`+
-          `<td style="word-break:keep-all;font-weight:600" title="${esc(r.raw)}">${esc(r.topic)}</td>`+
-          `<td style="word-break:keep-all;color:var(--text2)" title="${esc(r.codes.join(', '))}">${esc(r.depts.join(', '))}</td>`+
-          `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td></tr>`).join('')+
-      `</tbody></table></div>`+
-      (rows.length?'':'<div class="empty">조건에 맞는 자료가 없습니다</div>')+
+      tvTabBar()+
+      `<div id="tv-saeng-body"></div>`+
       `<div style="margin-top:14px;font-size:11px;color:var(--text3);line-height:1.7">`+
         `생로병사는 <b>전용 시트가 없습니다.</b> 「언론 업무」 탭에서 제목·비고에 '생로병사'가 든 줄을 골라 셉니다 — `+
         `그래서 <b>제목에 프로그램 이름을 안 적으면 여기서 빠집니다.</b> 「언론 업무」 탭은 2021년부터라 그 앞 방송은 들어 있지 않습니다.<br>`+
         `주제는 제목 앞머리의 프로그램 이름을 떼고 남긴 것입니다. 원래 제목은 주제 칸에 마우스를 올리면 나옵니다.<br>`+
         `진료과는 시트에 <code>ENT</code>·<code>CV</code>·<code>LTS</code> 같은 <b>코드</b>로 적혀 있어 <b>약어표로 한글 이름을 찾아 적습니다.</b> 원래 코드는 진료과 칸에 마우스를 올리면 나옵니다.<br>`+
+        `검색은 주제·원래 제목·진료과·진료과 코드·의료진·방영일을 함께 훑습니다. 연도 칩과 같이 걸립니다.<br>`+
         (unknown.length?`약어표에 없는 코드 ${unknown.length}개는 코드 그대로 둡니다 — `+
           `<b>${unknown.map(esc).join(', ')}</b>. 약어표에 더해 주시면 한글로 바뀝니다.`:'')+`</div>`+
     `</div>`;
+
+  saengBody();
+  const el=document.getElementById('tv-saeng-q');
+  if(q){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); }
 }
 
-/* 시트는 **의료진 한 명당 한 줄**이라 한 편이 여러 줄로 쪼개져 있습니다
-   (「간암」 2021-09-10 은 5줄, 「15주년 특집(간질환)」은 3줄). 같은 날짜면 한 편입니다.
-   그래서 연도+일자로 묶어 **편**을 만들고, 분석은 모두 편 단위로 합니다.
-   생로병사는 한 줄이 곧 한 편이라 묶어도 그대로지만, 같은 함수를 씁니다. */
+/** 연도 칩과 표만 다시 그립니다. 검색창은 손대지 않습니다(한글 조합 보호). */
+function saengBody(){
+  const box=document.getElementById('tv-saeng-body');
+  if(!box) return;
+  const all=saengRows().sort((a,b)=>tvWhen(b)-tvWhen(a));
+  const years=[...new Set(all.map(r=>r.y))].sort().reverse();
+  const q=((document.getElementById('tv-saeng-q')||{}).value||'').trim().toLowerCase();
+  /* 코드와 원래 제목까지 훑습니다 — 'CV' 나 'KBS생로병사의비밀' 로도 찾을 수 있게. */
+  const hit=r=>!q||[r.y,r.day,r.topic,r.raw,r.depts.join(' '),r.codes.join(' '),r.docs.join(' ')]
+    .join(' ').toLowerCase().includes(q);
+  const found=all.filter(hit);                       // 검색만 건 것 — 연도 칩 숫자에 씁니다
+  const rows=tvYear?found.filter(r=>r.y===tvYear):found;
+  const docs=new Set(); rows.forEach(r=>r.docs.forEach(n=>docs.add(n)));
+
+  const sub=document.getElementById('tv-saeng-sub');
+  if(sub) sub.textContent=`시트 「언론 업무」에서 추렸습니다 · ${all.length}편`
+    +(q?` · "${q}" ${found.length}편`:'')
+    +(tvYear?` · ${tvYear}년 ${rows.length}편`:'')
+    +` · 의료진 ${docs.size}명 · ${years[years.length-1]||''}~${years[0]||''}`;
+
+  box.innerHTML=
+    `<div class="frow" style="margin-top:14px">`+
+      `<button class="fbtn${tvYear?'':' active'}" onclick="setTvYear('')">전체 `+
+        `<span style="opacity:.55">${found.length}</span></button>`+
+      years.map(y=>{
+        const n=found.filter(r=>r.y===y).length;
+        return `<button class="fbtn${tvYear===y?' active':''}" data-y="${esc(y)}" `+
+          `onclick="setTvYear(this.dataset.y)"${n?'':' style="opacity:.4"'}>`+
+          `${esc(y)}년 <span style="opacity:.55">${n}</span></button>`;
+      }).join('')+
+    `</div>`+
+    `<div style="overflow-x:auto;margin-top:16px"><table class="fixed" style="min-width:760px"><colgroup>`+
+      `<col style="width:62px"><col style="width:104px"><col style="width:320px">`+
+      `<col style="width:150px"><col></colgroup>`+
+      `<thead><tr><th>연도</th><th>방영일</th><th>주제</th><th>진료과</th><th>의료진</th></tr></thead><tbody>`+
+      rows.map(r=>`<tr>`+
+        `<td class="nowrap" style="color:var(--text3)">${esc(r.y)}</td>`+
+        `<td class="nowrap" style="color:var(--text2)">${esc(r.day||'-')}</td>`+
+        `<td style="word-break:keep-all;font-weight:600" title="${esc(r.raw)}">${esc(r.topic)}</td>`+
+        `<td style="word-break:keep-all;color:var(--text2)" title="${esc(r.codes.join(', '))}">${esc(r.depts.join(', '))}</td>`+
+        `<td style="word-break:keep-all;color:var(--text2)">${esc(r.docs.join(', ')||'-')}</td></tr>`).join('')+
+    `</tbody></table></div>`+
+    (rows.length?'':'<div class="empty">조건에 맞는 자료가 없습니다</div>');
+}
 function tvShows(){
   const map=new Map();
   tvProgRows().forEach(r=>{
