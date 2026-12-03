@@ -699,7 +699,7 @@ function lockBox(sec,name,kind){
   d.innerHTML=
     `<div class="ctitle">${esc(name)}</div>`+
     `<div style="margin:6px 0 2px;font-size:13px;font-weight:600;color:var(--accent)">`+
-      `유닛 내부용입니다. 비밀번호를 입력해 주세요</div>`+
+      `언론홍보유닛 내부용입니다. 비밀번호를 입력해 주세요</div>`+
     `<div style="display:flex;gap:8px;margin-top:14px">`+
       `<input type="password" id="lock-pw" placeholder="비밀번호" style="flex:1" `+
       `onkeydown="if(event.key==='Enter')tryUnlock('${kind}')">`+
@@ -738,7 +738,7 @@ function curtainBox(sec,name){
   d.innerHTML=
     `<div class="ctitle">${esc(name)}</div>`+
     `<div style="margin:6px 0 2px;font-size:13px;font-weight:600;color:var(--accent)">`+
-      `유닛 내부용입니다. 비밀번호를 입력해 주세요</div>`+
+      `언론홍보유닛 내부용입니다. 비밀번호를 입력해 주세요</div>`+
     `<div style="display:flex;gap:8px;margin-top:14px">`+
       `<input type="password" id="curtain-pw" placeholder="비밀번호" style="flex:1" `+
       `onkeydown="if(event.key==='Enter')tryCurtain()">`+
@@ -755,9 +755,9 @@ function curtainBox(sec,name){
    커튼과 같은 성질입니다 — 시트 주소를 아는 사람은 그대로 열 수 있고, 진짜 자물쇠는 구글 시트 공유 설정입니다.
    한 번 맞히면 그 시트는 탭을 닫을 때까지 안 물어봅니다(sessionStorage). */
 const SHEET_LOCK={
-  pr:   {pw:'asanpr', name:'언론홍보 구글 시트',
+  pr:   {pw:'asanpr', unit:'언론홍보유닛', name:'언론홍보 구글 시트',
          url:'https://docs.google.com/spreadsheets/d/15mRKud-otGhbvY5efenonaZxjlHGKRMhDU9LmoAA2WA/edit'},
-  paper:{pw:'5256',   name:'병원보 구글 시트',
+  paper:{pw:'5256',   unit:'기획홍보유닛', name:'병원보 구글 시트',
          url:'https://docs.google.com/spreadsheets/d/1A_pBtxztIUlwBl2an8-hWiVHE38lt3_0nS8HsKJ2doQ/edit?gid=1131365768#gid=1131365768'}
 };
 function sheetOpen(k){
@@ -773,7 +773,7 @@ function sheetAsk(k){
   wrap.innerHTML=
     `<div class="pdfpick-box" style="max-width:380px">`+
       `<div class="ctitle">${esc(s.name)} 열기</div>`+
-      `<div class="csub">비밀번호를 입력해 주세요</div>`+
+      `<div class="csub">${esc(s.unit)} 내부용입니다. 비밀번호를 입력해 주세요</div>`+
       `<div style="display:flex;gap:8px;margin-top:16px">`+
         `<input type="password" placeholder="비밀번호" autocomplete="off" style="flex:1">`+
         `<button class="fbtn active">열기</button></div>`+
