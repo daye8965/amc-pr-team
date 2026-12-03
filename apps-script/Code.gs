@@ -19,7 +19,7 @@
  */
 
 /** 고칠 때마다 올리세요. 대시보드 '전체 현황' 맨 아래에 찍혀서, 재배포가 먹었는지 바로 보입니다. */
-const SCRIPT_VERSION = '2026-11-30a';
+const SCRIPT_VERSION = '2026-12-03a';
 
 const SPREADSHEET_ID = '15mRKud-otGhbvY5efenonaZxjlHGKRMhDU9LmoAA2WA';
 
@@ -394,9 +394,67 @@ function contacts_() {
 function flat_(v) { return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim(); }
 
 /**
+ * 기자리스트 열 이름. 왼쪽에 적은 이름부터 찾습니다.
+ * 열 번호가 아니라 **머리글 이름으로** 찾으므로, 시트 중간에 열을 끼워 넣거나 순서를 바꿔도 버팁니다.
+ * 시트에서 머리글 이름을 바꿨으면 여기에 한 줄 더하면 됩니다.
+ */
+const REPORTER_COLS = {
+  cat:   ['구분'],
+  sub:   ['소분류', '분류'],
+  media: ['매체', '매체명', '언론사'],
+  dept:  ['부서', '출입부서', '소속'],
+  name:  ['기자', '기자명', '성명', '이름'],
+  phone: ['휴대폰', '핸드폰', '연락처', '전화'],
+  mail:  ['이메일', '메일', 'e-mail', 'email']
+};
+/** 머리글 칸이 비어 있어 이름으로 못 찾았을 때만 쓰는 옛 자리(A~G). 여기로 떨어지면 notes 로 알립니다. */
+const REPORTER_FALLBACK = {cat: 0, sub: 1, media: 2, dept: 3, name: 4, phone: 5, mail: 6};
+const COL_LABEL = {cat: '구분', sub: '소분류', media: '매체', dept: '부서',
+                   name: '기자', phone: '휴대폰', mail: '이메일'};
+
+/**
+ * 머리글 줄에서 열 번호를 찾습니다.
+ *   1) 이름이 똑같은 칸을 먼저 전부 집고, 2) 남은 항목만 이름이 들어 있는 칸에서 찾습니다.
+ * 이 순서를 섞으면 '기자' 가 '출입기자' 칸을 먼저 물어 갑니다.
+ * 한 칸을 두 항목이 나눠 갖지 않게, 이미 집은 칸은 빼고 봅니다.
+ */
+function pickCols_(headerCells, want, fallback, label, notes) {
+  var head = (headerCells || []).map(function (c) { return norm_(c).toLowerCase(); });
+  var taken = {}, idx = {}, lost = [];
+  var fields = Object.keys(want);
+
+  function grab(field, exact) {
+    var names = want[field];
+    for (var k = 0; k < names.length; k++) {
+      var n = norm_(names[k]).toLowerCase();
+      for (var i = 0; i < head.length; i++) {
+        if (taken[i] || !head[i]) continue;
+        if (exact ? (head[i] === n) : (head[i].indexOf(n) >= 0)) { taken[i] = true; idx[field] = i; return true; }
+      }
+    }
+    return false;
+  }
+
+  fields.forEach(function (f) { grab(f, true); });
+  fields.forEach(function (f) { if (idx[f] === undefined) grab(f, false); });
+  fields.forEach(function (f) {
+    if (idx[f] !== undefined) return;
+    idx[f] = fallback[f];                       // 머리글에 이름이 없으면 옛 자리로
+    taken[fallback[f]] = true;
+    lost.push(COL_LABEL[f] || f);
+  });
+
+  if (lost.length && notes) {
+    notes.push('「' + label + '」 머리글에서 ' + lost.join('·') + ' 칸을 못 찾아 예전 자리로 읽었습니다. ' +
+               '시트 머리글 줄에 그 이름을 적어 두면 열을 옮겨도 안 깨집니다.');
+  }
+  return idx;
+}
+
+/**
  * 기자리스트.
- *   A 구분(세로 병합) · B 소분류(종합지·경제지에만) · C 매체(세로 병합)
- *   D 부서 · E 기자 · F 휴대폰 · G 이메일
+ *   구분(세로 병합) · 소분류(종합지·경제지에만) · 매체(세로 병합) · 부서 · 기자 · 휴대폰 · 이메일
+ * 열은 A~G 자리가 아니라 **머리글 이름으로** 찾습니다(REPORTER_COLS, 2026-12-03).
  * 병합 칸은 두 번째 줄부터 빈 값으로 읽히므로 위 줄 값을 이어 붙입니다.
  * 구분이 바뀌면 소분류와 매체를 비웁니다 — 안 그러면 '일간지 헬스'가 '경제2'를 물고 갑니다.
  */
@@ -408,10 +466,13 @@ function reporterList_(sheet, notes) {
   }
   if (h < 0) return {rows: [], cats: [], error: '헤더(구분)를 못 찾았습니다'};
 
+  var ix = pickCols_(values[h], REPORTER_COLS, REPORTER_FALLBACK, CONTACT_LIST_SHEET, notes);
+  function cell(v, f) { return flat_(v[ix[f]]); }
+
   var cat = '', sub = '', media = '', rows = [], cats = [], seen = {};
   for (var r = h + 1; r < values.length; r++) {
     var v = values[r];
-    var a = flat_(v[0]), b = flat_(v[1]), m = flat_(v[2]);
+    var a = cell(v, 'cat'), b = cell(v, 'sub'), m = cell(v, 'media');
 
     if (a) {
       // 구분 칸에 전화번호가 섞인 메모를 적어 둔 블록이 있습니다(현재 1곳, 72명).
@@ -425,11 +486,11 @@ function reporterList_(sheet, notes) {
     if (b) { sub = (b === '>' ? '' : b); media = ''; }
     if (m) media = m;
 
-    var name = flat_(v[4]);
+    var name = cell(v, 'name');
     if (!name) continue;          // 빈 줄, 그리고 대표 전화번호만 적힌 줄
 
-    rows.push({cat: cat, sub: sub, media: media, dept: flat_(v[3]),
-               name: name, phone: flat_(v[5]), mail: flat_(v[6]), row: r + 1});
+    rows.push({cat: cat, sub: sub, media: media, dept: cell(v, 'dept'),
+               name: name, phone: cell(v, 'phone'), mail: cell(v, 'mail'), row: r + 1});
 
     var key = cat + '|' + sub;
     if (!seen[key]) { seen[key] = {cat: cat, sub: sub, n: 0}; cats.push(seen[key]); }
