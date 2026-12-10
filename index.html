@@ -606,6 +606,7 @@ const TABS=[
   {id:'ref-note', group:'자료',      name:'의료진 특이사항', icon:'📝', crumb:'홍보 관련 참고 메모',       sheet:'의료진 홍보 관련 특이사항', draw:()=>drawRefTable('ref-note')},
   {id:'help',     group:'자료',      name:'도움말자료',  icon:'🗓️', crumb:'연도별 기획 캘린더',           draw:()=>drawHelp()},
   {id:'events',   group:'자료',      name:'원내 행사 모아보기', icon:'📅', crumb:'원내 행사 일정을 모아 봅니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('events')},
+  {id:'asanArchive', group:'자료', name:'아산재단 PR 아카이브', icon:'📁', crumb:'아산재단 행사 자료와 언론 홍보 실적', embed:true, draw:()=>drawEmbed('asanArchive') },
   {id:'unit',     group:'현황',      name:'언론유닛 전체 실적', icon:'📊', crumb:'언론유닛 홍보 실적 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('unit')},
   {id:'paper',    group:'현황',      name:'병원보 업무 분석', icon:'🗞️', crumb:'병원보 업무 분석 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('paper')},
   {id:'intake',   group:'현황',      name:'동정 행사 접수내역', icon:'📥', crumb:'원내 행사 접수내역 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('intake')}
@@ -1509,6 +1510,7 @@ function drawPressCal(yr){
    저쪽이 갱신되면 여기도 같이 바뀌게 합니다. 다른 계정·다른 출처라도 iframe 으로 띄우기만 해서 상관없습니다
    (높이를 안쪽에서 읽지 않고 고정으로 둡니다 — 읽으려 들면 교차 출처에서 막힙니다). */
 const EMBEDS={
+  asanArchive: { title: '아산재단 PR 아카이브', url: 'https://asan-pr-archive.joonk37.chatgpt.site/' },
   hnews:{title:'병원 뉴스 수집', url:'https://daye8965.github.io/hospital-news-dashboard/'},
   radar:{title:'연구성과 레이더', url:'https://daye8965.github.io/amc-research-radar/'},
   unit:{title:'언론유닛 전체 실적', url:'https://daye8965.github.io/amc-pr-unit/'},
