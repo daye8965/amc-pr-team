@@ -364,6 +364,7 @@ footer{text-align:center;padding:1.5rem;font-size:11px;color:var(--text3);border
 <section class="sec" id="sec-hnews"></section>
 <section class="sec" id="sec-radar"></section>
 <section class="sec" id="sec-newsweek"></section>
+<section class="sec" id="sec-archive"></section>
 <section class="sec" id="sec-events"></section>
 <section class="sec" id="sec-paper"></section>
 <section class="sec" id="sec-intake"></section>
@@ -591,6 +592,7 @@ const TABS=[
   {id:'ad',       group:'업무 내역', name:'광고·협찬',   icon:'💰', crumb:'연도별 광고 집행 내역',        draw:()=>drawAd()},
   {id:'admedia',  group:'업무 내역', name:'광고 집행 히스토리', icon:'🏷️', crumb:'언론사별 집행 금액과 내역',    draw:()=>drawAdMedia()},
   {id:'newsweek', group:'업무 내역', name:'뉴스위크',   icon:'🗞️', crumb:'뉴스위크 대시보드 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('newsweek')},
+  {id:'archive',  group:'업무 내역', name:'아산재단 PR 아카이브', icon:'📚', crumb:'아산재단 홍보 자료 아카이브 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('archive')},
   // embed:true 는 남의 페이지를 통째로 끼운 탭입니다. PDF 저장 버튼을 가립니다(iframe 은 캡처가 안 됩니다).
   {id:'hnews',    group:'언론 및 연구실적', name:'병원 뉴스 수집', icon:'🏥', crumb:'주요 병원 기사를 매일 수집해 비교합니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('hnews')},
   {id:'radar',    group:'언론 및 연구실적', name:'연구성과 레이더', icon:'🔬', crumb:'PubMed 신규 논문에서 보도자료 후보를 고릅니다 · 따로 운영되는 페이지', embed:true, draw:()=>drawEmbed('radar')},
@@ -1517,7 +1519,10 @@ const EMBEDS={
   // events 와 intake 는 같은 저장소의 다른 페이지입니다(접수내역은 /intake/ 하위).
   events:{title:'원내 행사 모아보기', url:'https://kms100493-cloud.github.io/asan-event-tracker/'},
   intake:{title:'동정 행사 접수내역', url:'https://kms100493-cloud.github.io/asan-event-tracker/intake/'},
-  newsweek:{title:'뉴스위크', url:'https://asanprmembers-debug.github.io/newsweek-dashboard/'}
+  newsweek:{title:'뉴스위크', url:'https://asanprmembers-debug.github.io/newsweek-dashboard/'},
+  // 홍보팀 박준규 대리가 운영합니다. 저쪽 CSP 가 frame-ancestors 로 주소를 가려 받아,
+  // **https://daye8965.github.io 에서만 띄웁니다** — localhost 에서는 빈 화면이 정상입니다.
+  archive:{title:'아산재단 PR 아카이브', url:'https://asan-pr-archive.joonk37.chatgpt.site/'}
 };
 /** 메뉴 옆 ↗. 커튼이 쳐져 있으면 주소를 내주지 않고 비번 화면으로 보냅니다. */
 function openEmbed(ev,id){
